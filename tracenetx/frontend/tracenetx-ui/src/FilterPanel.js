@@ -15,17 +15,17 @@ function FilterPanel({ onFilter }) {
     <div className="filter-panel">
       <h3>🔍 Filters</h3>
       <input
-        placeholder="IP Address (e.g. 192.168.1.1)"
+        aria-label="IP Address (e.g. 192.168.1.1)" placeholder="IP Address (e.g. 192.168.1.1)"
         value={ip}
         onChange={e => setIp(e.target.value)}
       />
       <input
-        placeholder="Phone Number"
+        aria-label="Phone Number" placeholder="Phone Number"
         value={phone}
         onChange={e => setPhone(e.target.value)}
       />
       <input
-        placeholder="City (e.g. Delhi)"
+        aria-label="City (e.g. Delhi)" placeholder="City (e.g. Delhi)"
         value={city}
         onChange={e => setCity(e.target.value)}
       />

@@ -325,7 +325,7 @@ function App() {
             ["dashboard", "📊 Dashboard"],
             ["citymap", "🗺 City Map"],
           ].map(([id, label]) => (
-            <button key={id} onClick={() => handleTabSwitch(id)} style={{
+            <button key={id} aria-current={activeTab === id ? "page" : undefined} onClick={() => handleTabSwitch(id)} style={{
               padding: "0 16px",
               height: "100%",
               background: activeTab === id ? "#C9A84C12" : "transparent",
@@ -365,9 +365,9 @@ function App() {
             <div className="left-panel">
               <div className="filter-panel">
                 <h3>Filters</h3>
-                <input placeholder="IP Address" onChange={e => handleFilter({ ...filters, ip: e.target.value })} />
-                <input placeholder="Phone Number" onChange={e => handleFilter({ ...filters, phone: e.target.value })} />
-                <input placeholder="City" onChange={e => handleFilter({ ...filters, city: e.target.value })} />
+                <input aria-label="IP Address" placeholder="IP Address" onChange={e => handleFilter({ ...filters, ip: e.target.value })} />
+                <input aria-label="Phone Number" placeholder="Phone Number" onChange={e => handleFilter({ ...filters, phone: e.target.value })} />
+                <input aria-label="City" placeholder="City" onChange={e => handleFilter({ ...filters, city: e.target.value })} />
                 <button className="btn-reset" onClick={() => { setFilters({ ip: "", phone: "", city: "", case_id: filters.case_id }); fetchGraph({ case_id: filters.case_id }); }}>Reset Filters</button>
               </div>
               <div className="legend">

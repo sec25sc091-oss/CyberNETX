@@ -286,7 +286,7 @@ export default function CityMap({ graphData, onCityClick }) {
                 } transactions
               </div>
             </div>
-            <button onClick={()=>{setSelectedCity(null);setInvestigate(null);}}
+            <button aria-label="Close city detail" onClick={()=>{setSelectedCity(null);setInvestigate(null);}}
               style={{background:"transparent",border:"1px solid #30363d",color:"#8b949e",
                 borderRadius:4,padding:"4px 8px",cursor:"pointer",fontSize:"0.8em"}}>
               ✕

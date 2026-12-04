@@ -88,11 +88,11 @@ function AlertSystem() {
               </div>
             ))}
           </div>
-          <button
+          <button aria-label="Dismiss alert"
             onClick={() => setDismissed(d => [...d, alerts.indexOf(alert)])}
             style={{
               background: "none", border: "none",
-              color: "#555", cursor: "pointer",
+              color: "#9CA3AF", cursor: "pointer",
               fontSize: 16, padding: "0 4px", marginLeft: 8,
               lineHeight: 1
             }}>✕</button>

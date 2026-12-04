@@ -120,7 +120,7 @@ function Investigation({ onOpenEvidence, refreshKey }) {
             borderRadius: 14, padding: "4px 12px", cursor: "pointer", fontFamily: MONO,
           }}>{t === "ALL" ? `All ${data.leads.length}` : `${t[0] + t.slice(1).toLowerCase()} ${count(t)}`}</button>
         ))}
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search account or role…" style={{
+        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search account or role…" placeholder="Search account or role…" style={{
           marginLeft: "auto", background: COLORS.navyCard, color: COLORS.text, border: `1px solid ${COLORS.navyBorder}`,
           borderRadius: 6, padding: "6px 10px", fontFamily: MONO, width: 220 }} />
       </div>
