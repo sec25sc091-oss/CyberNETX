@@ -214,5 +214,58 @@ class ResponseEngine:
                 "notify": []
             }
 
+def verify_evidence(package: dict, ledger_tx_ids: set, ledger_accounts: set) -> dict:
+    """Deterministically verify 100% of cited tx_ids and account_ids against the active ledger."""
+    checked = 0
+    mismatches = []
+
+    def _check_account(acc: str, location: str):
+        nonlocal checked
+        if not acc or acc == "Unknown":
+            return
+        checked += 1
+        if acc not in ledger_accounts:
+            mismatches.append({"type": "account_id", "value": acc, "location": location})
+
+    def _check_tx(tx_id: str, location: str):
+        nonlocal checked
+        if not tx_id:
+            return
+        checked += 1
+        if tx_id not in ledger_tx_ids:
+            mismatches.append({"type": "tx_id", "value": tx_id, "location": location})
+
+    _check_account(package.get("subject_account"), "subject_account")
+    _check_account(package.get("account_summary", {}).get("account_id"), "account_summary.account_id")
+    _check_account(package.get("str_report", {}).get("subject_account"), "str_report.subject_account")
+
+    custody = package.get("chain_of_custody", {})
+    _check_account(custody.get("subject_account"), "chain_of_custody.subject_account")
+    for idx, entry in enumerate(custody.get("fund_flow_chains", [])):
+        _check_account(entry.get("entry_point"), f"chain_of_custody.fund_flow_chains[{idx}].entry_point")
+        _check_account(entry.get("exit_point"), f"chain_of_custody.fund_flow_chains[{idx}].exit_point")
+        chain_val = entry.get("chain", [])
+        if isinstance(chain_val, str):
+            nodes = [n.strip() for n in chain_val.split("→") if n.strip()]
+        else:
+            nodes = list(chain_val)
+        for node in nodes:
+            _check_account(node, f"chain_of_custody.fund_flow_chains[{idx}].chain")
+
+    for idx, tx in enumerate(package.get("cited_transactions", [])):
+        _check_tx(tx.get("tx_id"), f"cited_transactions[{idx}].tx_id")
+        _check_account(tx.get("sender_id"), f"cited_transactions[{idx}].sender_id")
+        _check_account(tx.get("receiver_id"), f"cited_transactions[{idx}].receiver_id")
+
+    for idx, tx_id in enumerate(package.get("tx_ids", [])):
+        _check_tx(tx_id, f"tx_ids[{idx}]")
+
+    return {
+        "verified": len(mismatches) == 0,
+        "checked_citations": checked,
+        "mismatches": mismatches,
+    }
+
+
 # Global instance
 response_engine = ResponseEngine()

@@ -312,7 +312,7 @@ function App() {
           </div>
         ))}
 
-        <div style={{ display: "flex", alignItems: "center", gap: "2px", marginLeft: "auto", height: "100%" }}>
+        <nav aria-label="Primary navigation" style={{ display: "flex", alignItems: "center", gap: "2px", marginLeft: "auto", height: "100%" }}>
           {[
             ["map", "🕸 Spider Map"],
             ["ml", "🤖 ML Analysis"],
@@ -340,7 +340,7 @@ function App() {
               whiteSpace: "nowrap",
             }}>{label}</button>
           ))}
-        </div>
+        </nav>
 
         <button onClick={handleExport} disabled={exporting} style={{
           marginLeft: "8px",
@@ -937,6 +937,20 @@ function App() {
   fetchGraph(newFilters);
 }} /></div>}
       </div>
+      <footer style={{
+        background: "#0A0E1A",
+        borderTop: `1px solid ${COLORS.navyBorder}`,
+        padding: "8px 24px",
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        fontSize: "0.7em",
+        color: COLORS.textMuted,
+        fontFamily: "'IBM Plex Mono', monospace",
+      }}>
+        <span>TraceNetX v2.0 · Team OMEGA 404 · Human-in-the-Loop Financial Fraud Intelligence</span>
+        <span>WCAG 2.1 AA · DPDP Act 2023 &amp; RBI Governance Aligned</span>
+      </footer>
     </div>
   );
 }

@@ -1,10 +1,64 @@
 import asyncio
 import base64
+import ipaddress
 import re
+import socket
+from urllib.parse import urlparse
 from playwright.async_api import async_playwright, TimeoutError as PWTimeout
+
+
+_BLOCKED_NETS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("169.254.0.0/16"),
+)
+
+
+def _is_blocked_ip(ip_str: str) -> bool:
+    addr = ipaddress.ip_address(ip_str)
+    if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved or addr.is_multicast or addr.is_unspecified:
+        return True
+    return any(addr in net for net in _BLOCKED_NETS)
+
+
+def is_safe_public_url(url: str) -> bool:
+    """Reject non-http(s) schemes, localhost, and private/link-local/loopback IP ranges (SSRF guard)."""
+    try:
+        parsed = urlparse(url.strip())
+    except Exception:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    host = parsed.hostname
+    if not host:
+        return False
+    lowered = host.lower().rstrip(".")
+    if lowered == "localhost" or lowered.endswith(".localhost") or lowered.endswith(".local"):
+        return False
+    try:
+        if _is_blocked_ip(lowered):
+            return False
+        return True
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(lowered, None)
+        for info in infos:
+            ip_str = info[4][0].split("%")[0]
+            if _is_blocked_ip(ip_str):
+                return False
+    except socket.gaierror:
+        # Unresolvable hostname in offline test env is allowed only if not an IP/localhost
+        return True
+    return True
+
 
 class GhostSandbox:
     async def analyze(self, url: str) -> dict:
+        if not is_safe_public_url(url):
+            raise ValueError(f"Blocked unsafe or private URL: {url}")
         result = {
             "screenshot_b64": None,
             "cookies_harvested": [],

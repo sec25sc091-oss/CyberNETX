@@ -46,7 +46,11 @@ function AlertSystem() {
   if (!active.length) return null;
 
   return (
-    <div style={{
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Fraud alert notifications"
+      style={{
       position: "fixed", top: 75, right: 16,
       zIndex: 9999, display: "flex",
       flexDirection: "column", gap: 8, width: 300

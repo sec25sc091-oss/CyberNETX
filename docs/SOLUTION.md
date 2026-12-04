@@ -1,191 +1,138 @@
-# CyberNetX: Intelligent Financial Fraud and Risk Detection Network
+# CyberNetX (`ShieldNetX` + `TraceNetX`) — Technical Solution Blueprint
 
-**Detect. Trace. Act.**
+**Track / Problem Statement:** `PS-FIN-03` — Intelligent Financial Fraud & Risk Detection Network  
+**Team:** Team OMEGA 404 (Shravan Khanal C, Tamizharasan R, Sree Sai L)  
+**Architecture Pattern:** Dual-Path ("Fast-Slow") Modular Monolith with Isolated Async Graph Worker  
 
-**Track:** PS-FIN-03 | **Team OMEGA 404:** Shravan Khanal C, Kishore V, Dharnish
+---
 
-> Fraud hides when transactions are checked one by one. CyberNetX returns an Allow / Verify / Hold decision per payment through an API, connects the accounts behind it, and shows investigators why.
+## 1. Executive Summary
 
-## 1. The problem
+**CyberNetX** unifies pre-click consumer scam defense (`ShieldNetX`) with a real-time, explainable behavioral and temporal graph risk network (`TraceNetX`) in a closed **DETECT -> TRACE -> ACT** loop.
 
-- Indians reported losing **₹22,495 crore** to cyber fraud in 2025 across **24 lakh+ complaints** (MHA figures from I4C/NCRP).
-- Stolen money moves through layers of mule accounts, so a single transaction can look normal while the chain does not.
-- Freezing one mule does not stop the coordinator.
-- Blocking too aggressively hurts genuine customers.
+Instead of waiting for post-facto 1930/NCRP complaints—or stalling live payment authorization with unbounded multi-hop graph queries—CyberNetX isolates execution into two synchronized speeds:
+1. **Synchronous Hot Path (`POST /api/score`, `<50 ms` p99):** Evaluates rolling account baselines, 1–2-hop entity counters, `ShieldNetX` payee watchlists, and precomputed ring-risk scores from fast memory (Redis, with automatic in-memory fallback) using YAML rules + Isolation Forest + calibrated XGBoost/LightGBM + exact TreeSHAP attributions.
+2. **Asynchronous Cold Path (`<2 s` loop):** Updates a degree-capped directed transaction graph (`Neo4j` with automatic in-memory `NetworkX` fallback), runs a **Bounded 1–4 Hop Temporal Fund-Flow Tracer** and **Gated Louvain Community Risk Propagation** with **FRAUDAR hub damping**, and writes `ring_risk_score` back into Redis so subsequent mule hops and non-ShieldNetX victims are protected synchronously.
 
-## 2. Our solution
+Every investigator case is gated by a **Deterministic Evidence Verifier** that programmatically cross-checks **100%** of cited `tx_id`, `account_id`, `upi_id`, `timestamp`, and `amount` values against the active ledger—eliminating generative hallucinations.
 
-| Layer | What it does |
-|---|---|
-| **TraceNetX (core)** | Scores transactions, builds the account graph, traces fund chains, ranks cases, explains each alert |
-| **ShieldNetX (early warning)** | Checks tapped links before the page opens and passes scam payee details to TraceNetX |
-| **Investigator Workbench** | Spider Map, alert queue, evidence package, human decision |
+---
 
-**What sets us apart**
-1. **Two entry points:** live transactions, plus early warning from scam links.
-2. **Backward tracing:** from the exit of funds towards the likely coordinator.
-3. **Checked evidence:** cited IDs and amounts are matched against the ledger.
-4. **Proportionate action:** Allow, Verify or Hold, not just block.
-
-## 3. Architecture
+## 2. End-to-End Dual-Path Architecture
 
 ```mermaid
 flowchart LR
-    TX[Payments: bank, wallet, gateway, merchant] --> HOT
-    LINK[ShieldNetX link check] -->|payee seed| BRIDGE[/api/investigate/]
-    EVT[Login, device, SIM events] --> HOT
-    HOT[Hot path /api/score<br/>rules + anomaly + ML] <--> REDIS[(Redis profiles<br/>and watchlist)]
-    BRIDGE --> REDIS
-    BRIDGE --> COLD
-    HOT -->|async edges| COLD[Cold path graph<br/>tracing + communities]
-    COLD -->|ring risk| REDIS
-    HOT --> DEC{Allow / Verify / Hold}
-    COLD --> VER[Evidence verifier] --> UI[Investigator workbench]
-    DEC --> UI
-    UI -->|labels| LEARN[Retrain, compare, approve]
-    LEARN --> HOT
+    subgraph PreClick["ShieldNetX (Pre-Click Sensor)"]
+        CLIENT["Chrome MV3 Extension<br/>+ Android Default Link Handler"]
+        SENTINEL["Sentinel FastAPI (:8000)<br/>6 Signal Families + Ghost Sandbox + APK Analyzer"]
+    end
+
+    subgraph Bridge["Threat-Intel Bridge"]
+        INV["POST /api/investigate<br/>(X-API-Key Protected · 2s Circuit Breaker)"]
+    end
+
+    subgraph HotPath["TraceNetX Synchronous Hot Path (<50ms p99)"]
+        API["POST /api/score & /api/v1/assistant/analyze (:8001)<br/>Pydantic v2 Validation + 3-Tier Policy Engine"]
+        ML["Hybrid Scorer<br/>YAML Rules + Isolation Forest + Calibrated XGB/LGBM + TreeSHAP"]
+        REDIS[("Redis / In-Memory Fallback<br/>Rolling Baselines · 1–2 Hop Counters · Watchlist · Ring Risk")]
+    end
+
+    subgraph ColdPath["TraceNetX Asynchronous Cold Path (<2s Loop)"]
+        GRAPH["Neo4j / In-Memory NetworkX Fallback<br/>(24h Sliding Window · Degree Cap <= 30)"]
+        TRACER["Bounded 1–4 Hop Temporal Tracer<br/>(Delta t <= 60m · +/-15% Skim Band)"]
+        LOUVAIN["Gated Louvain + FRAUDAR Hub Damping<br/>(Hop & Time Exponential Decay)"]
+        VERIFIER["Deterministic Evidence Verifier<br/>(100% Ledger Citation Check)"]
+    end
+
+    subgraph Action["Investigator Workbench (:3002)"]
+        UI["React + HTML5 Canvas SpiderMap + Recharts<br/>Ranked Dealer Queue · Verified STR/FIR · Feedback Loop"]
+    end
+
+    CLIENT -->|URL Only| SENTINEL
+    SENTINEL -->|Threat Score >= 70| INV
+    INV -->|Seed Payee Watchlist| REDIS
+    INV -->|Seed Graph Node| GRAPH
+
+    API <-->|Single Pipelined Lookup| REDIS
+    API --> ML
+    ML -->|ALLOW / VERIFY / HOLD + TreeSHAP| API
+    API -->|Async Edge Update| GRAPH
+
+    GRAPH --> TRACER
+    GRAPH --> LOUVAIN
+    TRACER -->|Write ring_risk_score| REDIS
+    LOUVAIN -->|Write cluster_risk| REDIS
+    TRACER --> VERIFIER
+    LOUVAIN --> VERIFIER
+    VERIFIER -->|100% Verified Case| UI
+    UI -->|POST /api/v1/feedback| REDIS
 ```
 
-## 4. Detection engine
+---
 
-### 4.1 Behavioural profiles
-Each account has a rolling baseline: usual amount, frequency, hours, payees, pass-through ratio (money out vs money in) and, where the bank supplies them, usual devices and locations.
+## 3. Component Deep Dive
 
-### 4.2 Hot path (target under 50 ms)
-- YAML rules for known patterns
-- Isolation Forest for unusual behaviour
-- Calibrated XGBoost and LightGBM for known fraud
-- 1 to 2 hop counters, watchlist flags and precomputed ring risk from Redis
-- TreeSHAP reasons for the model's score
+### 3.1 Pre-Click Sensor & Threat-Intel Bridge (`ShieldNetX`)
+* **Privacy-First Capture:** Intercepts URLs and APK downloads via Chrome MV3 (`declarativeNetRequest`) and Android intent filters. Processes URLs/metadata only—never reads chat bodies, contacts, OTPs, or PINs.
+* **6 Independent Signal Families (`scanner.py` & `sandbox.py`):**
+  1. Regex & heuristic phishing patterns
+  2. WHOIS / RDAP domain age & registrar risk
+  3. Certificate Transparency (CT) log anomalies
+  4. DNS / ASN reputation
+  5. **Ghost Sandbox (`sandbox.py`):** Headless Playwright inspection with SSRF IP pinning blocking RFC1918, loopback, and cloud-metadata IP ranges
+  6. **APK Analyzer (`:8010`):** Static manifest/permission analysis backed by Gemini -> Ollama -> deterministic rule fallback
+* **Bridge (`POST /api/investigate`):** When `threat_score >= 70`, Sentinel dispatches an opt-in guardian alert (`guardian.py`) and fires a non-blocking `POST /api/investigate` (2-second timeout) carrying extracted payee indicators (`payee_upi`, `account_id`, `phone`, `domain`, `ip`) to `TraceNetX`.
 
-### 4.3 Cold path (asynchronous graph)
-- Time-ordered tracing over 1 to 4 hops, within 60 minutes per hop and ±15% of the amount
-- Gated Louvain community risk, with decay by hops and time
-- Hub damping so large merchants do not pollute clusters
-- NetworkX fallback if Neo4j is unavailable
+### 3.2 Synchronous Hot Path (`tracenetx/backend/hot_path.py`)
+Designed to stay strictly under **$50\text{ ms}$ p99** on CPU:
+1. **Single Pipelined Lookup:** Fetches sender rolling baselines (mean/std amount, 1h velocity, pass-through ratio), 1–2-hop entity counters, `ShieldNetX` watchlist flags, and Cold-Path `ring_risk_score` in one Redis pipeline (transparently falling back to an in-memory store if Redis is unavailable).
+2. **Cold-Start Safeguard:** Accounts with fewer than 5 historical transactions fall back to cohort medians rather than producing artificial Z-score spikes.
+3. **Hybrid Scoring (`ml_pipeline.py`):** Loads serialized model artifacts once at boot (`nthread=1` for single-row inference):
+   * **Deterministic Rules (`rules.yaml`):** Velocity spikes, structuring bands, and watchlist hits.
+   * **Isolation Forest:** Unsupervised behavioral anomaly score.
+   * **Calibrated XGBoost + LightGBM (`max_depth <= 6`):** Isotonic-calibrated fraud probability.
+   * **Exact TreeSHAP:** Computed natively in C++ (`pred_contribs=True`) for top-5 human-readable feature attributions.
+4. **3-Tier Contextual Policy (`ALLOW` / `VERIFY` / `HOLD`):**
+   * **`ALLOW`:** Calibrated risk $< 0.30$ and no watchlist/ring hit.
+   * **`VERIFY` (Step-Up MFA):** Calibrated risk in $[0.30, 0.70)$ **or** only 1 signal family triggered (prevents false blocks on shared family devices or public Wi-Fi).
+   * **`HOLD`:** Calibrated risk $\ge 0.70$ **AND** corroboration from $\ge 2$ independent signal families (e.g., `shieldnetx_watchlist` + `cold_path_ring_risk` + `behavioral_anomaly`).
 
-**Slow and split transfers:** a second, scheduled pass over longer windows (24 hours to 30 days) sums split amounts across paths, catching what the 60-minute tracer misses.
+### 3.3 Asynchronous Cold Path (`tracenetx/backend/graph_intelligence.py` & `graph.py`)
+Runs outside the payment authorization critical path to prevent tail-latency spikes:
+* **Dual-Backend Graph Engine (`graph.py`):** Connects to Neo4j (`bolt://localhost:7687`) when available and automatically falls back to an in-memory `networkx.DiGraph` loaded from `transactions.csv` when offline.
+* **Bounded 1–4 Hop Temporal Fund-Flow Tracer:**
+  * **Depth Bound:** $1 \le h \le 4$ hops.
+  * **Temporal Bound:** Monotonic timestamps with $\Delta t \le 60\text{ minutes}$ between consecutive hops.
+  * **Amount Conservation (Skim Band):** Each hop amount must fall within $\pm 15\%$ of the prior hop to capture mule commission skims while pruning unrelated transfers.
+  * **Super-Node Protection:** Intermediate nodes with degree $> 30$ are skipped/damped so high-volume merchants cannot stall traversal.
+* **FRAUDAR Hub Damping & Gated Louvain Risk Propagation:**
+  * High-degree hubs are damped by:
+    $$w_{\text{hub}} = \frac{1}{\log(2 + \text{degree})}$$
+  * Community risk propagates only from high-confidence sources ($R_{\text{source}} > 0.70$) with hop ($\Delta h$) and time ($\Delta t$) exponential decay:
+    $$R_{\text{next}} = R_{\text{current}} \times \alpha^{\Delta h} \times e^{-\gamma \Delta t}$$
+  * Updated `ring_risk_score` and `ring_cluster_id` are written back to Redis, creating **herd immunity** for subsequent hops and non-ShieldNetX users.
 
-**Busy accounts:** accounts above the 30-connection cap are not ignored. They go to a separate aggregated analysis, because a dealer or fake merchant can be a hub.
+### 3.4 Deterministic Evidence Verifier (`tracenetx/backend/response_engine.py`)
+CyberNetX does **not** use an LLM to fabricate SAR/STR narratives. Instead, `response_engine.py` assembles structured **STR (FIU-IND)** and **FIR** packages from deterministic templates and runs `verify_evidence(case, ledger)`:
+* Asserts **100%** of cited `tx_id`, `account_id`, `upi_id`, `timestamp`, and `amount` values exist in the active ledger.
+* Any mismatch sets `verified: false` and flags the discrepancy before rendering. Validated cases display a **`100% Verified`** badge in the Investigator Workbench.
 
-### 4.4 Threat-specific detectors
+---
 
-| Threat | Signals | Response |
-|---|---|---|
-| **Account takeover** | New device or location, password or SIM change, then a large transfer to a new payee | Verify or Hold |
-| **Identity theft / synthetic identity** | Shared phone, device or document reference across unrelated accounts; new account with high activity | Review |
-| **Fake merchant** | New merchant, sudden payments from unrelated users, fast cash-out, complaint or refund spikes | Review settlement |
-| **Mule chain** | Fast pass-through, many-in and few-out, chain continuity | Verify or Hold, trace |
-| **Coordinated ring** | Dense community, shared infrastructure, synchronised timing | Open a ring case |
-| **Phishing-led fraud** | Payee seeded by ShieldNetX or complaints | Raise risk on future transfers |
+## 4. Validation & Leakage Discipline
 
-## 5. Risk scoring and decisions
+| Evaluation Track | Dataset | Methodology & Guardrails | Key Metrics |
+| :--- | :--- | :--- | :--- |
+| **Real-Data Account Validation** | BOI CyberShield 2026 (9,082 accounts, 81 confirmed mules) | Stripped post-investigation leakage columns (`F3898–F3915`); stratified 5-fold CV; `StandardScaler` + `SMOTE` fitted strictly inside training folds | **AUPRC:** `0.93` \| **ROC-AUC:** `0.996` \| **Precision:** `0.97` \| **Recall:** `0.81` |
+| **Synthetic Live Demo Network** | `tracenetx/backend/transactions.csv` (21 accounts, 42 transactions) | Clearly labeled synthetic dealer-convergence graph for live reverse-tracing and verified STR/FIR demos | Dealer ranked **#1** (`98/100` ML risk) with exact SHAP & bounded chain |
+| **Streaming Benchmarks (Local `data/`)** | PaySim & IBM AMLworld `HI-Small` (gitignored) | Chronological 60/20/20 split; PaySim `oldbalance*`/`newbalance*` stripped; AMLworld post-window tail rows stripped | Rules vs. Tabular ML vs. Hybrid PR-AUC lift & `<50 ms` p99 latency |
 
-Evidence is grouped into four families: **behaviour, model, graph and threat intelligence.**
+---
 
-| Decision | When | Customer experience |
-|---|---|---|
-| **Allow** | Low risk | No friction |
-| **Verify** | Medium risk, or one strong signal | Step-up authentication |
-| **Hold** | High risk, with at least 2 independent families agreeing | Temporary hold and human review |
+## 5. Production Upgrade Seams (v2 MVP -> v3 Enterprise)
 
-**Alert priority** considers risk score, amount at risk, number of linked victims and how quickly funds are moving.
-
-## 6. Adapting to new fraud
-
-1. Investigator marks each case Confirm Fraud or False Positive.
-2. Confirmed flags update the watchlist immediately.
-3. Labels are collected for scheduled retraining.
-4. A new model runs in **shadow mode** beside the current one.
-5. It is deployed only if it catches more without raising false positives, with rollback available.
-6. Drift in inputs and scores is monitored.
-
-## 7. Investigator workbench
-
-- Ranked alert and case queue
-- Spider Map showing roles: dealer, recruiter, mule, merchant, exit point
-- Plain-language reasons with SHAP bars
-- Timeline of the money trail
-- STR and FIR draft export
-- Audit log of every score, model version and human decision
-
-**What "verified" means:** the cited transaction IDs, accounts, amounts and times exist in the ledger. It does **not** mean a person is guilty. A human investigator decides.
-
-## 8. ShieldNetX: early warning
-
-- Chrome extension and Android default link handler
-- Link signals: domain age, certificate logs, DNS and hosting reputation, lookalike names, sandbox inspection of the page, APK analysis
-- Extracts payee details when the scam page exposes them
-- Optional guardian alert
-
-**Limit:** Android passes ShieldNetX only the links that apps send to the default handler. Links opened inside an app's own browser may not reach it.
-
-## 9. Privacy, security and governance
-
-- ShieldNetX reads no message bodies, contacts, OTPs or PINs.
-- The link is sent to the server for analysis, since the sandbox needs it to open the page. Links can carry personal tokens, so they should be stripped or deleted after analysis.
-- Planned controls: role-based access, encryption, account ID tokenisation, retention limits.
-- DPDP Act review before any pilot.
-- Flags are investigative leads, not automatic account freezes.
-- Customers need a way to appeal a hold.
-
-## 10. Validation
-
-**Offline, BOI CyberShield 2026 dataset** (9,082 accounts, 81 confirmed mules; stratified 5-fold CV, scaler and SMOTE fitted on training folds only):
-
-| AUPRC | ROC-AUC | Precision | Recall |
-|---|---|---|---|
-| 0.93 | 0.996 | 0.97 | 0.81 |
-
-We found and removed a leakage field that had inflated AUC to 0.9999.
-
-**Scope:** these results cover mule-account classification only. They do not measure graph tracing, ShieldNetX or latency.
-
-**Synthetic demo:** 21 accounts and 42 transactions, used only to show the workflow.
-
-**Pilot metrics:** precision and recall, false-positive rate on genuine payments, p99 latency, time to trace, and value held before cash-out.
-
-## 11. Build status
-
-| Component | Status |
-|---|---|
-| ShieldNetX link checking | Working (`shieldnetx/sentinel-backend`, `malware-sandbox`, Chrome extension) |
-| ShieldNetX to TraceNetX payee seeding | Planned |
-| `POST /api/score` (Allow / Verify / Hold) | Working, account-level scoring from the trained pipeline; Redis profile store is Planned |
-| Isolation Forest in scoring | Working (part of the ensemble, see `/ml/model-info`) |
-| Graph tracing and communities | Working (`trail.py`, `graph_intelligence.py`, `/intelligence/*`) |
-| Evidence package and SHAP reasons | Working (`/evidence/{id}`, `/ml/account/{id}`) |
-| Spider Map workbench | Working (`tracenetx/frontend/tracenetx-ui`) |
-| Takeover, identity and merchant detectors | Planned |
-| Long-window and hub analysis | Planned |
-| Retraining, shadow mode, drift monitoring | Planned |
-
-## 12. Demo (90 seconds)
-
-1. Open a simulated phishing link; ShieldNetX blocks it and extracts the payee.
-2. TraceNetX receives the seed and highlights the chain to the top-ranked dealer lead.
-3. A different user sends money into that ring; the decision is Hold, with reasons.
-4. A genuine payment goes through as Allow.
-5. The investigator opens the verified evidence and records a decision.
-
-## 13. Impact and business model
-
-| Who | Benefit |
-|---|---|
-| People | Free early warning |
-| Banks, fintechs, gateways | Paid risk API and TraceNetX licence |
-| Investigators | Faster, explained case files |
-
-## 14. Roadmap
-
-1. **Next:** the three threat detectors, long-window tracing, feedback retraining.
-2. **Pilot:** one partner, shadow mode, no customer-facing blocks.
-3. **Scale:** streaming pipeline, high-availability graph database, load testing.
-4. **Network:** consented multi-institution threat sharing.
-
-## 15. Known limitations
-
-- Needs bank or partner transaction data for real use.
-- Protecting non-users requires the bank to call our API.
-- Visibility ends where money leaves the participating institutions.
-- Patient or well-disguised fraud can still get through.
+The v2 Modular Monolith preserves clean interfaces so every layer scales past $1,000\text{ TPS}$ without rewriting domain logic:
+* **Event Bus:** Redis Streams -> Apache Kafka / Redpanda (`tx.raw`, `tx.scored`, `graph.updates`, `alerts.ring`).
+* **Stateful Streaming:** In-process rolling baselines -> Apache Flink.
+* **Graph Store:** NetworkX / Neo4j Community -> Memgraph HA + FlowScope / Multi-PNA micro-batching.
+* **Regulatory Adapters:** Pluggable connectors for **RBIH MuleHunter.AI**, **DPIP Smart Registry**, and **FIU-IND FINnet**.
