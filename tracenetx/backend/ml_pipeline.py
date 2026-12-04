@@ -195,6 +195,8 @@ class TraceNetXMLPipeline:
 
         self.is_trained = True
         self.feature_df = feature_df
+        self._train_version = getattr(self, "_train_version", 0) + 1
+        self._predict_cache = {}
 
         # Evaluation
         y_pred = self.xgb_model.predict(X_test)
@@ -206,6 +208,17 @@ class TraceNetXMLPipeline:
     def predict(self, df):
         if not self.is_trained:
             self.train(df)
+
+        cache_key = (
+            getattr(self, "_train_version", 0),
+            len(df),
+            tuple(df["sender_id"].head(5)) if "sender_id" in df.columns else (),
+            tuple(df["receiver_id"].head(5)) if "receiver_id" in df.columns else (),
+            float(df["amount"].sum()) if "amount" in df.columns else 0.0,
+        )
+        cache = getattr(self, "_predict_cache", None)
+        if cache is not None and cache_key in cache:
+            return [dict(r) for r in cache[cache_key]]
 
         feature_df = self.engineer_features(df)
         feature_cols = [c for c in feature_df.columns if c != 'account_id']
@@ -277,7 +290,11 @@ class TraceNetXMLPipeline:
                 'flags': self.get_flags(row)
             })
 
-        return sorted(results, key=lambda x: x['risk_score'], reverse=True)
+        out = sorted(results, key=lambda x: x['risk_score'], reverse=True)
+        if not hasattr(self, "_predict_cache"):
+            self._predict_cache = {}
+        self._predict_cache[cache_key] = out
+        return [dict(r) for r in out]
 
     def classify_risk(self, score, features):
         # Graduated 5-level response system

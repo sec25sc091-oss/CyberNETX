@@ -60,7 +60,24 @@ def decide(sender, receiver, amount):
     reasons += [str(f) for f in flags]
     if not sender or not receiver:
         reasons.append("account with no history treated as neutral")
-    return {"decision": decision, "risk_score": top, "driver": driver, "reasons": reasons}
+    signal_families = []
+    if top >= VERIFY_AT:
+        signal_families.append("ml_behavioral_risk")
+    if flags:
+        signal_families.append("graph_behavioral_flags")
+    if both_elevated:
+        signal_families.append("bilateral_account_risk")
+
+    return {
+        "decision": decision,
+        "risk_score": top,
+        "behavioral_score": float((drv or {}).get("ml_score", top)),
+        "anomaly_score": round(min(1.0, top / 100.0), 3),
+        "ring_score": float((drv or {}).get("graph_score") or 0.0),
+        "signal_families": signal_families,
+        "driver": driver,
+        "reasons": reasons,
+    }
 
 
 def _apply_override(account_id: str, rec):

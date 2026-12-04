@@ -344,3 +344,26 @@ def test_oversized_upload_returns_413(client, monkeypatch):
         files={"file": ("big.csv", big, "text/csv")},
     )
     assert r.status_code == 413
+
+
+def test_networkx_fallback_and_bounded_fraudar(client):
+    import graph
+    from graph_intelligence import graph_intel
+
+    g_data = graph.get_graph_data()
+    assert g_data["nodes"] and g_data["edges"]
+    acc = graph.get_account_details("DEALER1")
+    assert acc["total_incoming"] > 0
+
+    comm = graph_intel.community_detection()
+    assert comm["clusters"] and "fraudar_score" in comm["clusters"][0]
+
+    rev = graph_intel.reverse_chain_analysis("DEALER1")
+    assert rev["bounds"]["max_hops"] == 4
+    assert rev["bounds"]["window_minutes"] == 60
+    assert rev["bounds"]["amount_tolerance"] == 0.15
+    assert rev["bounds"]["max_intermediate_degree"] == 30
+
+    sc = client.post("/api/score", json={"sender_id": "ACC_4521", "receiver_id": "DEALER1", "amount": 5000}).json()
+    for key in ("behavioral_score", "anomaly_score", "ring_score", "signal_families"):
+        assert key in sc

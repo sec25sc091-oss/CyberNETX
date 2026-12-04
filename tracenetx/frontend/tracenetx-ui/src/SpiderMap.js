@@ -447,9 +447,19 @@ function SpiderMap({ graphData, onNodeClick, organized = true }) {
       }
     };
     canvas.addEventListener("click", handleClick);
-    return () => { cancelAnimationFrame(state.animId); canvas.removeEventListener("click", handleClick); };
+    const summaryRows = React.useMemo(
+    () => (graphData?.nodes || []).slice(0, 25),
+    [graphData]
+  );
+
+  return () => { cancelAnimationFrame(state.animId); canvas.removeEventListener("click", handleClick); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graphData, organized]);
+
+  const summaryRows = React.useMemo(
+    () => (graphData?.nodes || []).slice(0, 25),
+    [graphData]
+  );
 
   return (
     <>
@@ -465,7 +475,7 @@ function SpiderMap({ graphData, onNodeClick, organized = true }) {
           <tr><th scope="col">Account</th><th scope="col">Risk Level</th><th scope="col">Risk Score</th></tr>
         </thead>
         <tbody>
-          {(graphData?.nodes || []).slice(0, 25).map((n) => (
+          {summaryRows.map((n) => (
             <tr key={n.id}>
               <td>{n.id}</td>
               <td>{n.risk?.level || "CLEAR"}</td>
@@ -478,4 +488,4 @@ function SpiderMap({ graphData, onNodeClick, organized = true }) {
   );
 }
 
-export default SpiderMap;
+export default React.memo(SpiderMap);

@@ -1,3 +1,4 @@
+import math
 import os
 from collections import defaultdict
 from neo4j import GraphDatabase
@@ -78,10 +79,12 @@ class GraphIntelligence:
 
             max_hops = 4
             max_degree = 30
+            window_minutes = 60
+            amount_tolerance = 0.15
             chains = []
-            stack = [([account_id], [], None)]
+            stack = [([account_id], [], None, None)]
             while stack:
-                path, amts, next_ts = stack.pop()
+                path, amts, next_ts, next_amt = stack.pop()
                 if 1 <= len(amts) <= max_hops:
                     rev_path = list(reversed(path))
                     chains.append({
@@ -97,9 +100,13 @@ class GraphIntelligence:
                         if src in path:
                             continue
                         if next_ts is not None and ts_val is not None and not pd.isna(next_ts) and not pd.isna(ts_val):
-                            if ts_val > next_ts:
+                            delta_min = (next_ts - ts_val).total_seconds() / 60.0
+                            if delta_min < 0 or delta_min > window_minutes:
                                 continue
-                        stack.append((path + [src], amts + [amt], ts_val))
+                        if next_amt is not None and amt > 0:
+                            if not ((1.0 - amount_tolerance) * amt <= next_amt <= (1.0 + amount_tolerance) * amt):
+                                continue
+                        stack.append((path + [src], amts + [amt], ts_val, amt))
 
             chains.sort(key=lambda c: c["hops"], reverse=True)
             chains = chains[:10]
@@ -151,15 +158,18 @@ class GraphIntelligence:
 
         def _fallback():
             df = _load_active_df()
+            in_deg = df.groupby("receiver_id").size().to_dict()
             grouped = df.groupby("receiver_id")["sender_id"].apply(list)
             communities = []
             for hub, senders in grouped.items():
                 inbound = len(senders)
                 if inbound >= 2:
+                    fraudar_score = round(sum(1.0 / math.log(2 + in_deg.get(s, 1)) for s in senders), 3)
                     communities.append({
                         "coordinator": hub,
                         "mule_accounts": senders,
                         "inbound_count": inbound,
+                        "fraudar_score": fraudar_score,
                         "threat_level": "CRITICAL" if inbound >= 4 else "HIGH",
                     })
             communities.sort(key=lambda c: c["inbound_count"], reverse=True)

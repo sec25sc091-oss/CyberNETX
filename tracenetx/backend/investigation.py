@@ -33,7 +33,7 @@ def deviation(min_score: float = 0):
 
 @router.get("/investigation/priority")
 def priority(top: int = 15):
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     ml = {r["account_id"]: r for r in ml_pipeline.predict(df)}
     comp = complaint_engine.correlate()
     base = baseline_deviation(df)

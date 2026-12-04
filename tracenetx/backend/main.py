@@ -18,7 +18,6 @@ from timeline import router as timeline_router
 from report import router as report_router
 from baseline import baseline_deviation
 from dataset_manager import dataset_manager
-import pandas as pd
 
 app = FastAPI(
     title="TraceNetX v2.0",
@@ -35,6 +34,18 @@ app.add_middleware(
 
 
 _RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+_RESP_CACHE: dict[str, tuple[float, object]] = {}
+_RESP_TTL_SECONDS = 30.0
+
+
+def _cached_response(key: str, builder):
+    now = time.monotonic()
+    hit = _RESP_CACHE.get(key)
+    if hit and now - hit[0] < _RESP_TTL_SECONDS:
+        return hit[1]
+    val = builder()
+    _RESP_CACHE[key] = (now, val)
+    return val
 
 
 @app.middleware("http")
@@ -122,6 +133,7 @@ def upload_dataset(file: UploadFile = File(...), _key: str = Depends(require_api
     except ValueError as e:
         raise HTTPException(400, str(e))
     dataset_manager.activate(entry["id"])
+    _RESP_CACHE.clear()
     active_path = dataset_manager.get_active_path()
     df = dataset_manager.get_active_df()
     ml_pipeline.train(df)
@@ -143,10 +155,11 @@ def list_datasets():
 def activate_dataset(dataset_id: str, _key: str = Depends(require_api_key)):
     try:
         entry = dataset_manager.activate(dataset_id)
+        _RESP_CACHE.clear()
     except KeyError as e:
         raise HTTPException(404, str(e))
     active_path = dataset_manager.get_active_path()
-    df = pd.read_csv(active_path)
+    df = dataset_manager.get_active_df()
     ml_pipeline.train(df)
     try:
         reload_graph(active_path)
@@ -484,20 +497,23 @@ def ml_analyze_account(account_id: str):
 @app.get("/alerts")
 def get_alerts():
     """Top highest-risk accounts, formatted for the live AlertSystem popup feed"""
-    df = dataset_manager.get_active_df()
-    results = ml_pipeline.predict(df)
-    results.sort(key=lambda x: x['risk_score'], reverse=True)
-    top_risk = [r for r in results if r['risk_level'] in ('CRITICAL', 'HIGH')][:4]
-    alerts = [
-        {
-            "account_id": r['account_id'],
-            "level": r['risk_level'],
-            "score": r['risk_score'],
-            "flags": r.get('flags', [])
-        }
-        for r in top_risk
-    ]
-    return {"alerts": alerts}
+    def _build():
+        df = dataset_manager.get_active_df()
+        results = ml_pipeline.predict(df)
+        results.sort(key=lambda x: x['risk_score'], reverse=True)
+        top_risk = [r for r in results if r['risk_level'] in ('CRITICAL', 'HIGH')][:4]
+        alerts = [
+            {
+                "account_id": r['account_id'],
+                "level": r['risk_level'],
+                "score": r['risk_score'],
+                "flags": r.get('flags', [])
+            }
+            for r in top_risk
+        ]
+        return {"alerts": alerts}
+
+    return _cached_response(f"alerts:{dataset_manager.get_active_id()}", _build)
 
 @app.get("/ml/real-data-validation")
 def ml_real_data_validation():
