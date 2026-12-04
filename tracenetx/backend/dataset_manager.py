@@ -63,9 +63,9 @@ class DatasetManager:
         return df
 
     def upload(self, filename: str, file_bytes: bytes) -> dict:
-        max_bytes = 10 * 1024 * 1024
+        max_bytes = 5 * 1024 * 1024
         if len(file_bytes) > max_bytes:
-            raise ValueError("Uploaded file exceeds 10 MB limit")
+            raise ValueError("Uploaded file exceeds 5 MB limit")
         safe_name = os.path.basename(filename or "")
         if not safe_name or not safe_name.lower().endswith(".csv") or ".." in safe_name:
             raise ValueError("Invalid CSV filename")

@@ -1,5 +1,8 @@
 import os
+import time
+from collections import defaultdict, deque
 from fastapi import Depends, FastAPI, UploadFile, File, HTTPException
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from graph import init_db, init_db as reload_graph
 from risk import calculate_risk
@@ -31,13 +34,33 @@ app.add_middleware(
 )
 
 
+_RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+
+
 @app.middleware("http")
-async def add_security_headers(request, call_next):
+async def add_security_and_rate_limit(request, call_next):
+    if os.environ.get("DISABLE_RATE_LIMIT") != "1":
+        limit = int(os.environ.get("RATE_LIMIT_PER_MIN", "120"))
+        if limit > 0:
+            ip = request.client.host if request.client else "unknown"
+            now = time.monotonic()
+            bucket = _RATE_BUCKETS[ip]
+            while bucket and now - bucket[0] > 60.0:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded"},
+                    headers={"Retry-After": "60"},
+                )
+            bucket.append(now)
+
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Content-Security-Policy"] = "default-src 'self'"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     return response
 
 
@@ -91,9 +114,9 @@ def benchmark_results():
 def upload_dataset(file: UploadFile = File(...), _key: str = Depends(require_api_key)):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(400, "Only CSV files are supported")
-    contents = file.file.read(10 * 1024 * 1024 + 1)
-    if len(contents) > 10 * 1024 * 1024:
-        raise HTTPException(413, "Uploaded file exceeds 10 MB limit")
+    contents = file.file.read(5 * 1024 * 1024 + 1)
+    if len(contents) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Uploaded file exceeds 5 MB limit")
     try:
         entry = dataset_manager.upload(file.filename, contents)
     except ValueError as e:

@@ -17,7 +17,7 @@ import uuid
 from collections import defaultdict, deque
 
 import pandas as pd
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from dataset_manager import dataset_manager
 from trail import trace_taint, heaviest_chain
@@ -280,14 +280,17 @@ complaint_engine = ComplaintEngine()
 router = APIRouter(prefix="/complaints", tags=["complaints"])
 
 
+from assistant_routes import require_api_key  # noqa: E402
+
+
 @router.post("/upload")
-def upload_complaints(file: UploadFile = File(...)):
+def upload_complaints(file: UploadFile = File(...), _key: str = Depends(require_api_key)):
     safe_name = os.path.basename(file.filename or "")
     if not safe_name.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only CSV files are supported")
-    data = file.file.read(10 * 1024 * 1024 + 1)
-    if len(data) > 10 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Uploaded file exceeds 10 MB limit")
+    data = file.file.read(5 * 1024 * 1024 + 1)
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Uploaded file exceeds 5 MB limit")
     try:
         info = complaint_engine.upload(safe_name, data)
     except ValueError as e:
@@ -296,7 +299,7 @@ def upload_complaints(file: UploadFile = File(...)):
 
 
 @router.post("/reset")
-def reset_complaints():
+def reset_complaints(_key: str = Depends(require_api_key)):
     complaint_engine.reset()
     return {"status": "ok", "active": complaint_engine.name}
 

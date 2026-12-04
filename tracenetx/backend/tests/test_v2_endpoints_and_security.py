@@ -256,7 +256,11 @@ def test_upload_security_auth_and_extension(client, monkeypatch):
         files={"file": ("evil.txt", b"hello", "text/plain")},
     )
     assert r_bad_ext.status_code == 400
-    assert client.post("/complaints/upload", files={"file": ("bad.txt", b"hello", "text/plain")}).status_code == 400
+    assert client.post(
+        "/complaints/upload",
+        headers={"X-API-Key": "ci-secret"},
+        files={"file": ("bad.txt", b"hello", "text/plain")},
+    ).status_code == 400
 
 
 def test_malware_sandbox_ssrf_guard():
@@ -282,3 +286,61 @@ def test_scam_detection_and_risk_modules(client):
     import risk
     res = risk.calculate_risk("DEALER1")
     assert res["score"] >= 0
+
+
+def test_fail_closed_auth_and_permissions_policy(client, monkeypatch):
+    monkeypatch.delenv("API_KEY", raising=False)
+    monkeypatch.delenv("TRACENETX_API_KEY", raising=False)
+    assert client.post(
+        "/api/investigate",
+        headers={"X-API-Key": "dev-tracenetx-key"},
+        json={"source": "shieldnetx", "threat_score": 85, "indicator_value": "bad@upi"},
+    ).status_code == 401
+    assert client.post("/complaints/upload", files={"file": ("c.csv", b"a,b\n1,2\n", "text/csv")}).status_code == 401
+    assert client.post("/complaints/reset").status_code == 401
+
+    r = client.get("/health")
+    assert r.headers.get("permissions-policy") == "geolocation=(), microphone=(), camera=()"
+
+
+def test_rate_limit_returns_429(client, monkeypatch):
+    import main
+    main._RATE_BUCKETS.clear()
+    monkeypatch.setenv("RATE_LIMIT_PER_MIN", "3")
+    monkeypatch.delenv("DISABLE_RATE_LIMIT", raising=False)
+    try:
+        for _ in range(3):
+            assert client.get("/health").status_code == 200
+        r429 = client.get("/health")
+        assert r429.status_code == 429
+        assert r429.headers.get("retry-after") == "60"
+    finally:
+        main._RATE_BUCKETS.clear()
+
+
+def test_ipv6_and_zero_ssrf_blocked(monkeypatch):
+    pw_mod = types.ModuleType("playwright")
+    pw_async = types.ModuleType("playwright.async_api")
+    pw_async.async_playwright = None
+    pw_async.TimeoutError = TimeoutError
+    monkeypatch.setitem(sys.modules, "playwright", pw_mod)
+    monkeypatch.setitem(sys.modules, "playwright.async_api", pw_async)
+
+    sandbox_path = os.path.join(REPO_ROOT, "shieldnetx", "sentinel-backend", "sandbox.py")
+    spec = importlib.util.spec_from_file_location("sentinel_sandbox_v6", sandbox_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    for bad in ("http://[::1]:8000/", "http://[fe80::1]/", "http://[fc00::1]/", "http://0.0.0.0:8001/"):
+        assert mod.is_safe_public_url(bad) is False, bad
+
+
+def test_oversized_upload_returns_413(client, monkeypatch):
+    monkeypatch.setenv("API_KEY", "ci-secret")
+    big = b"a,b\n" + (b"1,2\n" * (1_400_000))  # > 5 MB
+    r = client.post(
+        "/dataset/upload",
+        headers={"X-API-Key": "ci-secret"},
+        files={"file": ("big.csv", big, "text/csv")},
+    )
+    assert r.status_code == 413

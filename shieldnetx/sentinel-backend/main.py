@@ -105,11 +105,14 @@ async def scan(req: ScanRequest, request: Request):
                     "domain": domain,
                     "ip": ip,
                 }).encode("utf-8")
-                api_key = os.environ.get("API_KEY") or os.environ.get("TRACENETX_API_KEY") or "dev-tracenetx-key"
+                api_key = os.environ.get("API_KEY") or os.environ.get("TRACENETX_API_KEY") or ""
+                headers = {"Content-Type": "application/json"}
+                if api_key:
+                    headers["X-API-Key"] = api_key
                 bridge_req = urllib.request.Request(
                     f"{tracenetx_url}/api/investigate",
                     data=payload,
-                    headers={"Content-Type": "application/json", "X-API-Key": api_key},
+                    headers=headers,
                     method="POST",
                 )
                 await asyncio.to_thread(urllib.request.urlopen, bridge_req, timeout=2)
@@ -142,7 +145,7 @@ async def recent_scans():
     return {"scans": scans}
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("main:app", host=os.environ.get("HOST", "127.0.0.1"), port=8000, reload=False)
 
 from virustotal import scan_url as vt_scan
 

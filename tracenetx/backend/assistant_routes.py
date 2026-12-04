@@ -30,13 +30,13 @@ def get_account_override(account_id: str) -> Optional[dict[str, Any]]:
 
 
 def _expected_api_key() -> str:
-    return os.environ.get("API_KEY") or os.environ.get("TRACENETX_API_KEY") or "dev-tracenetx-key"
+    return os.environ.get("API_KEY") or os.environ.get("TRACENETX_API_KEY") or ""
 
 
 def require_api_key(x_api_key: Optional[str] = Header(default=None, alias="X-API-Key")) -> str:
-    """Constant-time X-API-Key validation."""
+    """Fail-closed constant-time X-API-Key validation."""
     expected = _expected_api_key()
-    if not x_api_key or not secrets.compare_digest(x_api_key, expected):
+    if not expected or not x_api_key or not secrets.compare_digest(x_api_key, expected):
         raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
     return x_api_key
 

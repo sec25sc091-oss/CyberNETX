@@ -1220,7 +1220,7 @@ def download_apk_report(sha256: str, db: Session = Depends(get_db)):
     try:
         pdf_bytes = generate_apk_report_pdf(record_dict)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to generate report: {e}")
+        raise HTTPException(status_code=500, detail="Failed to generate report")
 
     filename = f"ShieldNetX_Report_{sha256[:12]}.pdf"
     return Response(

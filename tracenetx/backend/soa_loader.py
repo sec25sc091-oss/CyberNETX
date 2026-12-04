@@ -26,7 +26,7 @@ ICORE_REQUIRED = {"Ac_No", "AC_Name", "Dr_Amt", "Cr_Amt", "pstd_dt"}
 
 
 def holder_id(name) -> str:
-    return "H_" + hashlib.sha1(str(name).strip().lower().encode()).hexdigest()[:6].upper()
+    return "H_" + hashlib.sha1(str(name).strip().lower().encode(), usedforsecurity=False).hexdigest()[:6].upper()
 
 
 def channel_of(narr) -> str:
