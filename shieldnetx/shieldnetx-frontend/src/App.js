@@ -109,6 +109,7 @@ export default function App() {
           <div className="glass scanbox" id="scan">
             <div className="scan-row">
               <input
+                aria-label="Suspicious URL to scan"
                 className="scan-input"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
@@ -120,6 +121,7 @@ export default function App() {
               </button>
             </div>
             <textarea
+              aria-label="WhatsApp or SMS message text"
               className="scan-input"
               value={message}
               onChange={(e) => setMessage(e.target.value)}

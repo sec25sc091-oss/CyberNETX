@@ -259,7 +259,7 @@ function App() {
           }}>🕸</div>
           <div>
             <div style={{ display: "flex", alignItems: "baseline", gap: "8px" }}>
-              <span style={{ color: COLORS.gold, fontWeight: "700", fontSize: "1em", letterSpacing: "0.5px" }}>TraceNetX</span>
+              <h1 style={{ margin: 0, color: COLORS.gold, fontWeight: "700", fontSize: "1em", letterSpacing: "0.5px" }}>TraceNetX</h1>
               <span style={{ color: COLORS.gold, fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.68em", fontWeight: "600" }}>v2.0</span>
             </div>
             <div style={{ color: COLORS.textMuted, fontSize: "0.68em", letterSpacing: "0.3px" }}>Mule Account Intelligence & Criminal Network Disruption</div>
@@ -358,7 +358,7 @@ function App() {
         }}>{exporting ? "EXPORTING..." : "EXPORT CSV"}</button>
       </div>
 
-      <div className="main">
+      <div id="main-content" tabIndex={-1} className="main">
 
         {activeTab === "map" && (
           <>

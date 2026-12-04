@@ -255,9 +255,26 @@ export default function CityMap({ graphData, onCityClick }) {
       <div style={{flex:1,position:"relative"}}>
         <canvas
           ref={canvasRef}
+          role="img"
+          aria-label="India Money Flow Map: interactive city-to-city transfer visualization. Summary data is available in the accessible table."
           onClick={handleCanvasClick}
           style={{width:"100%",height:"100%",display:"block",cursor:"crosshair"}}
         />
+        <table className="sr-only" aria-label="City money flow summary">
+          <thead>
+            <tr><th scope="col">From City</th><th scope="col">To City</th><th scope="col">Amount</th><th scope="col">Type</th></tr>
+          </thead>
+          <tbody>
+            {cityFlows.slice(0, 25).map((f, idx) => (
+              <tr key={idx}>
+                <td>{f.from_city}</td>
+                <td>{f.to_city}</td>
+                <td>{f.amount}</td>
+                <td>{f.transfer_type || "DIGITAL"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         <div style={{position:"absolute",bottom:16,left:16,background:"rgba(22,27,34,0.92)",
           border:"1px solid #30363d",borderRadius:8,padding:"10px 16px",
           color:"#8b949e",fontSize:"11px",fontFamily:"monospace",display:"flex",gap:16,alignItems:"center"}}>
