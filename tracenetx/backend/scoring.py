@@ -1,0 +1,76 @@
+"""POST /api/score: per-transaction Allow / Verify / Hold decision with reasons.
+
+Scores the sender and receiver from the trained pipeline's per-account results
+(account-level, not a transaction-level model).
+"""
+import os
+import threading
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api", tags=["scoring"])
+
+HOLD_AT, VERIFY_AT = 75, 40
+_cache = {"key": None, "scores": {}}
+_lock = threading.Lock()
+
+
+class Txn(BaseModel):
+    sender_id: str = Field(min_length=1)
+    receiver_id: str = Field(min_length=1)
+    amount: float = Field(gt=0)
+
+
+def _load_scores():
+    import pandas as pd
+    from dataset_manager import dataset_manager
+    from ml_pipeline import ml_pipeline
+
+    path = str(dataset_manager.get_active_path())
+    key = (path, os.path.getmtime(path))
+    with _lock:
+        if _cache["key"] != key:
+            results = ml_pipeline.predict(pd.read_csv(path))
+            _cache["scores"] = {r["account_id"]: r for r in results}
+            _cache["key"] = key
+        return _cache["scores"]
+
+
+def decide(sender, receiver, amount):
+    s = float((sender or {}).get("risk_score", 0))
+    r = float((receiver or {}).get("risk_score", 0))
+    top = max(s, r)
+    flags = list((sender or {}).get("flags", [])) + list((receiver or {}).get("flags", []))
+    both_elevated = s >= VERIFY_AT and r >= VERIFY_AT
+
+    if top >= HOLD_AT and (both_elevated or flags):
+        decision = "Hold"
+    elif top >= VERIFY_AT:
+        decision = "Verify"
+    else:
+        decision = "Allow"
+
+    driver, drv = ("receiver", receiver) if r >= s else ("sender", sender)
+    reasons = []
+    if drv:
+        reasons.append(f"{driver} {drv.get('account_id')} scored {drv.get('risk_score')} ({drv.get('risk_level')})")
+        if drv.get("shap_explanation"):
+            reasons.append(str(drv["shap_explanation"]))
+    reasons += [str(f) for f in flags]
+    if not sender or not receiver:
+        reasons.append("account with no history treated as neutral")
+    return {"decision": decision, "risk_score": top, "driver": driver, "reasons": reasons}
+
+
+@router.post("/score")
+def score(txn: Txn):
+    scores = _load_scores()
+    out = decide(scores.get(txn.sender_id), scores.get(txn.receiver_id), txn.amount)
+    try:
+        from response_engine import response_engine
+        out["graduated_response"] = response_engine.get_graduated_response(out["risk_score"])
+    except Exception:
+        out["graduated_response"] = None
+    out["transaction"] = txn.model_dump()
+    return out

@@ -149,13 +149,13 @@ We found and removed a leakage field that had inflated AUC to 0.9999.
 
 | Component | Status |
 |---|---|
-| ShieldNetX link checking | [Working / Partial / Planned] |
-| ShieldNetX to `/api/investigate` | [Working / Partial / Planned] |
-| `/api/score` with Redis | [Working / Partial / Planned] |
-| Isolation Forest in live scoring | [Working / Partial / Planned] |
-| Graph tracing and communities | [Working / Partial / Planned] |
-| Evidence verifier | [Working / Partial / Planned] |
-| Spider Map workbench | [Working / Partial / Planned] |
+| ShieldNetX link checking | Working (`shieldnetx/sentinel-backend`, `malware-sandbox`, Chrome extension) |
+| ShieldNetX to TraceNetX payee seeding | Planned |
+| `POST /api/score` (Allow / Verify / Hold) | Working, account-level scoring from the trained pipeline; Redis profile store is Planned |
+| Isolation Forest in scoring | Working (part of the ensemble, see `/ml/model-info`) |
+| Graph tracing and communities | Working (`trail.py`, `graph_intelligence.py`, `/intelligence/*`) |
+| Evidence package and SHAP reasons | Working (`/evidence/{id}`, `/ml/account/{id}`) |
+| Spider Map workbench | Working (`tracenetx/frontend/tracenetx-ui`) |
 | Takeover, identity and merchant detectors | Planned |
 | Long-window and hub analysis | Planned |
 | Retraining, shadow mode, drift monitoring | Planned |
