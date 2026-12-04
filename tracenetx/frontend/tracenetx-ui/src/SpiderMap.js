@@ -452,7 +452,7 @@ function SpiderMap({ graphData, onNodeClick, organized = true }) {
   }, [graphData, organized]);
 
   return (
-    <canvas ref={canvasRef} style={{
+    <canvas role="img" aria-label="Spider Map: force-directed graph of linked accounts, colour-coded by risk tier. The same accounts are listed with scores in the ML Analysis tab." ref={canvasRef} style={{
       width:"100%", height:"100%",
       background:"#0d1117",
       borderRadius:"12px",

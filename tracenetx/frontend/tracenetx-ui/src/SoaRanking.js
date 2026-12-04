@@ -160,7 +160,7 @@ function Detail({ id, fallback, verdict, onVerdict }) {
             <div style={{ color: C.muted, fontSize: "0.72em", fontFamily: MONO }}>No matching events, or timestamps are not usable for this statement.</div>
           ) : (
             <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: MONO, fontSize: "0.68em", color: C.dim }}>
-              <thead><tr style={{ color: C.muted, textAlign: "left" }}><th>Credit</th><th>Amount</th><th>Debit</th><th>Amount</th><th>Gap</th></tr></thead>
+              <thead><tr style={{ color: C.muted, textAlign: "left" }}><th scope="col">Credit</th><th scope="col">Amount</th><th scope="col">Debit</th><th scope="col">Amount</th><th scope="col">Gap</th></tr></thead>
               <tbody>
                 {pt.events.slice(0, 6).map((e, i) => (
                   <tr key={i} style={{ borderTop: `1px solid ${C.border}` }}>
