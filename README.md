@@ -6,7 +6,7 @@
 [![Accessibility](https://img.shields.io/badge/UI-WCAG%202.1%20AA-purple)](#9-security-privacy--accessibility)
 
 **Chosen Vertical:** FinTech & Business Innovation — *PS-FIN-03: Build an Intelligent Financial Fraud & Risk Detection Network*  
-**Team:** Team OMEGA 404 (Shravan Khanal C, Kishore V, Dharnish)  
+**Team:** Team OMEGA 404 (Shravan Khanal C, Tamizharasan R, Sree Sai L)  
 **Core Loop:** **DETECT · TRACE · ACT**  
 **Live Demo UI:** [https://tracenetx-ten.vercel.app/](https://tracenetx-ten.vercel.app/)
 
