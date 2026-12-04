@@ -367,3 +367,103 @@ def test_networkx_fallback_and_bounded_fraudar(client):
     sc = client.post("/api/score", json={"sender_id": "ACC_4521", "receiver_id": "DEALER1", "amount": 5000}).json()
     for key in ("behavioral_score", "anomaly_score", "ring_score", "signal_families"):
         assert key in sc
+
+
+def test_assistant_context_and_role_awareness(client):
+    """Exact same payload must produce distinct risk/decisions across contexts and roles."""
+    shared_payload = {"sender_id": "ACC_4521", "receiver_id": "ACC_1001", "amount": 35000}
+    results = {}
+    for ctx in (
+        "known_trusted_recipient",
+        "high_value_transfer",
+        "suspicious_recipient",
+        "first_time_account",
+        "merchant_transaction",
+    ):
+        resp = client.post("/api/v1/assistant/analyze", json={
+            "user_role": "retail_customer",
+            "context_type": ctx,
+            "risk_tolerance": "standard",
+            "payload": shared_payload,
+        })
+        assert resp.status_code == 200
+        body = resp.json()
+        assert isinstance(body["context_applied"], list) and len(body["context_applied"]) >= 1
+        results[ctx] = body
+
+    assert results["known_trusted_recipient"]["risk_score"] < results["high_value_transfer"]["risk_score"]
+    assert results["suspicious_recipient"]["risk_score"] > results["known_trusted_recipient"]["risk_score"]
+    assert "suspicious_recipient" in results["suspicious_recipient"]["signal_families"]
+    assert results["known_trusted_recipient"]["decision"] == "ALLOW"
+    assert results["high_value_transfer"]["decision"] in {"VERIFY", "HOLD"}
+    assert results["suspicious_recipient"]["decision"] in {"VERIFY", "HOLD"}
+    assert "cold_start_safeguard" in results["first_time_account"]["context_applied"]
+    assert "merchant_hub_evaluation" in results["merchant_transaction"]["context_applied"]
+
+    # Role-specific tailoring on identical HOLD payload
+    hold_payload = {"sender_id": "ACC_4521", "receiver_id": "DEALER1", "amount": 50000}
+    r_retail = client.post("/api/v1/assistant/analyze", json={
+        "user_role": "retail_customer", "context_type": "payment_transfer", "payload": hold_payload,
+    }).json()
+    r_inv = client.post("/api/v1/assistant/analyze", json={
+        "user_role": "investigator", "context_type": "payment_transfer", "payload": hold_payload,
+    }).json()
+    r_merch = client.post("/api/v1/assistant/analyze", json={
+        "user_role": "merchant", "context_type": "merchant_transaction", "payload": hold_payload,
+    }).json()
+    assert r_retail["recommended_action"] != r_inv["recommended_action"]
+    assert r_inv["recommended_action"] != r_merch["recommended_action"]
+    assert "OTP" in r_retail["recommended_action"]
+    assert "STR/FIR" in r_inv["recommended_action"]
+
+
+def test_real_validation_oof_offline_bundled_benchmark(monkeypatch):
+    """OOF CV runs deterministically offline without ~/Downloads/DataSet.csv."""
+    import real_validation
+
+    monkeypatch.setattr(real_validation, "_resolve_dataset_path", lambda csv_path=None: None)
+    monkeypatch.setattr(real_validation, "_cached_result", None)
+    res = real_validation.run_real_validation(force_refresh=True)
+    assert res["status"] == "validated"
+    assert res["dataset_provenance"] == "reproducible_bundled_benchmark"
+    assert set(res["confusion_matrix"].keys()) == {"tn", "fp", "fn", "tp"}
+    assert set(res["pr_curve"].keys()) == {"precision", "recall", "thresholds"}
+    assert len(res["pr_curve"]["precision"]) > 1
+    assert 0.0 <= res["auprc"] <= 1.0
+    assert 0.0 <= res["roc_auc"] <= 1.0
+    assert "out-of-fold" in res["methodology_notes"].lower()
+
+
+def test_evidence_verifier_all_five_edge_cases():
+    """Verify missing tx_id, amount mismatch, timestamp mismatch, unknown account, and duplicate tx_id."""
+    from response_engine import verify_evidence
+
+    ledger_txs = {"TXN-101", "TXN-102"}
+    ledger_accounts = {"ACC_A", "ACC_B", "DEALER1"}
+    ledger_details = {
+        "TXN-101": {"amount": 5000.0, "timestamp": "2024-01-10T09:00:00"},
+        "TXN-102": {"amount": 4800.0, "timestamp": "2024-01-10T09:15:00"},
+    }
+
+    clean_pkg = {
+        "subject_account": "DEALER1",
+        "cited_transactions": [
+            {"tx_id": "TXN-101", "sender_id": "ACC_A", "receiver_id": "ACC_B", "amount": 5000.005, "timestamp": "2024-01-10T09:00:00"},
+            {"tx_id": "TXN-102", "sender_id": "ACC_B", "receiver_id": "DEALER1", "amount": 4800.0, "timestamp": "2024-01-10T09:15:00"},
+        ],
+    }
+    ok = verify_evidence(clean_pkg, ledger_txs, ledger_accounts, ledger_transactions=ledger_details)
+    assert ok["verified"] is True
+    assert ok["mismatches"] == []
+
+    bad_pkg = {
+        "cited_transactions": [
+            {"tx_id": "", "sender_id": "ACC_A", "receiver_id": "ACC_B"},
+            {"tx_id": "TXN-101", "sender_id": "ACC_A", "receiver_id": "UNKNOWN_RECIP", "amount": 9999.0, "timestamp": "2099-01-01T00:00:00"},
+            {"tx_id": "TXN-101", "sender_id": "ACC_A", "receiver_id": "ACC_B", "amount": 5000.0, "timestamp": "2024-01-10T09:00:00"},
+        ],
+    }
+    bad = verify_evidence(bad_pkg, ledger_txs, ledger_accounts, ledger_transactions=ledger_details)
+    assert bad["verified"] is False
+    mismatch_types = {m["type"] for m in bad["mismatches"]}
+    assert {"missing_tx_id", "amount_mismatch", "timestamp_mismatch", "account_id", "duplicate_tx_id"} <= mismatch_types

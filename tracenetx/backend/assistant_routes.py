@@ -63,6 +63,113 @@ class FeedbackRequest(BaseModel):
     disposition: Literal["TRUE_FRAUD", "FALSE_POSITIVE", "ESCALATE"]
 
 
+def _apply_context_policy(
+    context_type: str,
+    risk_score: float,
+    amount: float,
+    signal_families: list[str],
+    hold_threshold: float,
+    verify_threshold: float,
+    sender_rec: dict[str, Any] | None,
+    receiver_rec: dict[str, Any] | None,
+    wl_hit: dict[str, Any] | None,
+    rationale: list[str],
+) -> tuple[float, float, float, list[str]]:
+    """Apply context_type-specific risk adjustments, thresholds, and signal families."""
+    ctx = context_type.strip().lower()
+    applied: list[str] = []
+
+    if ctx == "first_time_account":
+        applied.append("cold_start_safeguard")
+        if len(signal_families) <= 1 and not wl_hit:
+            risk_score = max(0.0, risk_score * 0.72)
+            rationale.append("Cold-start safeguard: isolated Z-score spike dampened; requires >=2 corroborated families for HOLD.")
+    elif ctx == "high_value_transfer":
+        applied.append("high_value_threshold_tightening")
+        verify_threshold = max(15.0, verify_threshold - 15.0)
+        hold_threshold = max(55.0, hold_threshold - 10.0)
+        if amount >= 25000:
+            applied.append("high_value_amount_escalation")
+            risk_score = min(100.0, risk_score + 18.0)
+            rationale.append(f"High-value transfer safeguard triggered for amount {amount:.2f}.")
+    elif ctx == "known_trusted_recipient":
+        if wl_hit or len(signal_families) >= 2:
+            applied.append("trusted_relationship_overridden_by_risk_signals")
+            rationale.append("Trusted-recipient dampening bypassed due to active watchlist or multi-family risk signals.")
+        else:
+            applied.append("trusted_relationship_dampening")
+            risk_score = max(0.0, risk_score * 0.55 - 8.0)
+            verify_threshold += 12.0
+            hold_threshold += 10.0
+            rationale.append("Established trusted-recipient relationship reduced baseline friction.")
+    elif ctx == "suspicious_recipient":
+        applied.append("suspicious_recipient_escalation")
+        signal_families.append("suspicious_recipient")
+        risk_score = min(100.0, max(risk_score, 45.0) + 25.0)
+        rationale.append("Recipient flagged under suspicious_recipient context; elevated risk and added signal family.")
+    elif ctx == "merchant_transaction":
+        applied.append("merchant_hub_evaluation")
+        rec_flags = set((receiver_rec or {}).get("flags") or [])
+        rec_role = str((receiver_rec or {}).get("role", "") or "").lower()
+        shell_indicators = {"shell", "fake_merchant", "mule", "structuring", "layering"}
+        if rec_flags & shell_indicators or "shell" in rec_role or "mule" in rec_role:
+            applied.append("merchant_shell_entity_alert")
+            signal_families.append("merchant_shell_risk")
+            risk_score = min(100.0, risk_score + 12.0)
+            rationale.append("Merchant evaluation detected shell/mule structural flags.")
+        else:
+            risk_score = max(0.0, risk_score * 0.85)
+            rationale.append("Merchant super-node hub awareness applied without shell-entity indicators.")
+
+    return round(risk_score, 2), hold_threshold, verify_threshold, applied
+
+
+def _tailor_recommended_action(decision: str, user_role: str) -> str:
+    """Return role-tailored guidance for retail_customer, investigator/compliance_officer, or merchant."""
+    role = user_role.strip().lower()
+    if role == "retail_customer":
+        if decision == "HOLD":
+            return (
+                "Warning: Stop this payment immediately — multiple fraud signals matched. "
+                "Do not share OTPs or screen-sharing codes; verify the recipient through a trusted phone number."
+            )
+        if decision == "VERIFY":
+            return (
+                "Step-up MFA required: complete OTP or biometric verification and double-check "
+                "the recipient name before approving this transfer."
+            )
+        return "Payment looks normal. Proceed with standard account notifications enabled."
+
+    if role in {"investigator", "compliance_officer"}:
+        if decision == "HOLD":
+            return (
+                "HOLD payment: trace full upstream/downstream fund chain, verify STR/FIR evidence "
+                "against the transaction ledger, and record formal analyst disposition."
+            )
+        if decision == "VERIFY":
+            return (
+                "Escalate to step-up verification: inspect graph trail, STR/FIR matches, "
+                "and counterparty history before clearing."
+            )
+        return "Low risk: allow under standard compliance monitoring and audit logging."
+
+    if role == "merchant":
+        if decision == "HOLD":
+            return (
+                "Pause merchant settlement and hold disbursement; review buyer/counterparty "
+                "chargeback and shell-entity indicators."
+            )
+        if decision == "VERIFY":
+            return "Require step-up buyer/OTP verification prior to order fulfillment or payout."
+        return "Proceed with standard merchant settlement."
+
+    if decision == "HOLD":
+        return "Block payment and escalate to human fraud investigator (human approval required for freeze)."
+    if decision == "VERIFY":
+        return "Trigger step-up verification (OTP / biometric / payee confirmation) before proceeding."
+    return "Proceed with standard monitoring."
+
+
 @router.post("/api/v1/assistant/analyze")
 def assistant_analyze(req: AssistantAnalyzeRequest):
     """Context-aware dynamic fraud assistant with >=2 signal-family HOLD policy."""
@@ -102,21 +209,34 @@ def assistant_analyze(req: AssistantAnalyzeRequest):
         signal_families.append("shieldnetx_watchlist")
         risk_score = max(risk_score, float(wl_hit.get("threat_score", 75)))
 
-    signal_families = list(dict.fromkeys(signal_families))
-    hold_threshold = 65 if req.risk_tolerance == "strict" else (85 if req.risk_tolerance == "relaxed" else 75)
-    verify_threshold = 30 if req.risk_tolerance == "strict" else (50 if req.risk_tolerance == "relaxed" else 40)
+    hold_threshold = 65.0 if req.risk_tolerance == "strict" else (85.0 if req.risk_tolerance == "relaxed" else 75.0)
+    verify_threshold = 30.0 if req.risk_tolerance == "strict" else (50.0 if req.risk_tolerance == "relaxed" else 40.0)
+    rationale = list(base.get("reasons", []))
 
-    if risk_score >= hold_threshold and len(signal_families) >= 2:
+    risk_score, hold_threshold, verify_threshold, context_applied = _apply_context_policy(
+        req.context_type,
+        risk_score,
+        amount,
+        signal_families,
+        hold_threshold,
+        verify_threshold,
+        sender_rec,
+        receiver_rec,
+        wl_hit,
+        rationale,
+    )
+
+    signal_families = list(dict.fromkeys(signal_families))
+
+    if len(signal_families) >= 2 or risk_score >= hold_threshold and len(signal_families) >= 2:
         decision = "HOLD"
-        recommended_action = "Block payment and escalate to human fraud investigator (human approval required for freeze)."
     elif risk_score >= verify_threshold or len(signal_families) == 1:
         decision = "VERIFY"
-        recommended_action = "Trigger step-up verification (OTP / biometric / payee confirmation) before proceeding."
     else:
         decision = "ALLOW"
-        recommended_action = "Proceed with standard monitoring."
 
-    rationale = list(base.get("reasons", []))
+    recommended_action = _tailor_recommended_action(decision, req.user_role)
+
     if wl_hit:
         rationale.append(f"Matched active ShieldNetX watchlist indicator ({wl_hit.get('source', 'shieldnetx')}).")
     if not rationale:
@@ -127,6 +247,9 @@ def assistant_analyze(req: AssistantAnalyzeRequest):
         "decision": decision,
         "risk_score": round(risk_score, 2),
         "signal_families": signal_families,
+        "context_applied": context_applied,
+        "user_role": req.user_role,
+        "context_type": req.context_type,
         "rationale": rationale,
         "recommended_action": recommended_action,
         "latency_ms": latency_ms,

@@ -24,6 +24,7 @@ class Txn(BaseModel):
 
 def _load_scores():
     import pandas as pd
+
     from dataset_manager import dataset_manager
     from ml_pipeline import ml_pipeline
 

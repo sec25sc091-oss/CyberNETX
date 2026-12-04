@@ -17,8 +17,9 @@ import uuid
 from collections import defaultdict, deque
 
 import pandas as pd
-from dataset_manager import dataset_manager
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+
+from dataset_manager import dataset_manager
 from trail import heaviest_chain, trace_taint
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))

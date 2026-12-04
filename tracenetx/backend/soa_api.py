@@ -16,6 +16,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+
 from soa_score import WEIGHTS, unify
 
 router = APIRouter(tags=["soa"])

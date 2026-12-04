@@ -4,13 +4,14 @@ import time
 import uuid
 from collections import defaultdict, deque
 
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
 from baseline import baseline_deviation
 from complaints import complaint_engine
 from complaints import router as complaints_router
 from dataset_manager import dataset_manager
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
 logger = logging.getLogger("tracenetx")
 from geospatial import router as geospatial_router

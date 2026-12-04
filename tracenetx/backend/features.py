@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+
 from trail import trace_taint
 
 STRUCT_CAP = 50000          # reporting-threshold style cap; "structuring" = repeatedly landing just under it

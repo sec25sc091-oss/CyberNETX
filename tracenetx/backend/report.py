@@ -10,10 +10,11 @@ from datetime import datetime
 from html import escape
 
 import pandas as pd
-from complaints import complaint_engine
-from dataset_manager import dataset_manager
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
+
+from complaints import complaint_engine
+from dataset_manager import dataset_manager
 from investigation import priority as _priority
 from ml_pipeline import ml_pipeline
 from trail import heaviest_chain

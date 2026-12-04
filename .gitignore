@@ -13,3 +13,5 @@ tracenetx/backend/artifacts/*.joblib
 graphify-out/
 tracenetx/backend/uploaded_complaints/
 tracenetx/backend/uploaded_datasets/
+
+tracenetx/backend/benchmark_results.json

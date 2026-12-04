@@ -14,7 +14,10 @@ DISCLOSURE: the world is synthetic and authored by us (see simulator.py). It mea
 not real-world accuracy.
 """
 import json
+import os
+import platform
 import sys
+import time
 import warnings
 
 import numpy as np
@@ -161,9 +164,64 @@ def show(results):
         print(f"(pool {any_m['pool']:.0f} accounts per test network, {any_m['mules']:.0f} true mules)")
 
 
+def benchmark_api_score(n_requests: int = 200) -> dict:
+    """Measure offline POST /api/score latency and throughput via FastAPI TestClient."""
+    prev_limit = os.environ.get("RATE_LIMIT_PER_MIN")
+    os.environ["RATE_LIMIT_PER_MIN"] = "10000"
+    from fastapi.testclient import TestClient
+
+    import main
+
+    main._RATE_BUCKETS.clear()
+    client = TestClient(main.app)
+    payloads = [
+        {"sender_id": "ACC_4521", "receiver_id": "DEALER1", "amount": 50000},
+        {"sender_id": "NEW_CLEAN_1", "receiver_id": "NEW_CLEAN_2", "amount": 250},
+        {"sender_id": "CRIMINAL1", "receiver_id": "ACC_4521", "amount": 12000},
+    ]
+    # Warm up model/score cache
+    client.post("/api/score", json=payloads[0])
+
+    latencies_ms: list[float] = []
+    t_wall_start = time.perf_counter()
+    for i in range(n_requests):
+        body = payloads[i % len(payloads)]
+        t0 = time.perf_counter()
+        resp = client.post("/api/score", json=body)
+        if resp.status_code != 200:
+            raise RuntimeError(f"POST /api/score returned {resp.status_code}: {resp.text}")
+        latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+    total_s = max(time.perf_counter() - t_wall_start, 1e-9)
+
+    arr = np.asarray(latencies_ms, dtype=float)
+    main._RATE_BUCKETS.clear()
+    if prev_limit is None:
+        os.environ.pop("RATE_LIMIT_PER_MIN", None)
+    else:
+        os.environ["RATE_LIMIT_PER_MIN"] = prev_limit
+    return {
+        "hardware": platform.machine() or "unknown",
+        "cpu_count": os.cpu_count() or 1,
+        "os": f"{platform.system()} {platform.release()}",
+        "python_version": platform.python_version(),
+        "endpoint": "POST /api/score",
+        "request_count": int(n_requests),
+        "avg_ms": round(float(np.mean(arr)), 3),
+        "p50_ms": round(float(np.percentile(arr, 50)), 3),
+        "p95_ms": round(float(np.percentile(arr, 95)), 3),
+        "p99_ms": round(float(np.percentile(arr, 99)), 3),
+        "throughput_rps": round(float(n_requests / total_s), 2),
+    }
+
+
 if __name__ == "__main__":
-    res = run(quick="--quick" in sys.argv)
+    api_perf = benchmark_api_score(n_requests=200)
+    print("=== POST /api/score Offline Latency Benchmark ===")
+    print(json.dumps(api_perf, indent=2))
+
+    res = run(quick="--full" not in sys.argv)
     show(res)
+    payload_out = {"api_score_benchmark": api_perf, **res}
     with open("benchmark_results.json", "w") as fh:
-        json.dump(res, fh, indent=1)
+        json.dump(payload_out, fh, indent=1)
     print("\nwrote benchmark_results.json")

@@ -48,6 +48,7 @@ def init_db(csv_path="transactions.csv"):
 
 def get_graph_data(case_id=None):
     import pandas as pd
+
     from dataset_manager import dataset_manager
     from ml_pipeline import ml_pipeline
 

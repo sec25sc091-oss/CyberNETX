@@ -69,8 +69,9 @@ def test_complaints_only_name_first_hop_accounts():
 # ── API (pandas-only paths; works without Neo4j) ─────────────────────────────────────────────
 @pytest.fixture(scope="module")
 def client():
-    import main
     from fastapi.testclient import TestClient
+
+    import main
     return TestClient(main.app)
 
 

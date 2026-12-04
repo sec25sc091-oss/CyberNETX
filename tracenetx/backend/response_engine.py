@@ -215,10 +215,17 @@ class ResponseEngine:
                 "notify": []
             }
 
-def verify_evidence(package: dict, ledger_tx_ids: set, ledger_accounts: set) -> dict:
-    """Deterministically verify 100% of cited tx_ids and account_ids against the active ledger."""
+def verify_evidence(
+    package: dict,
+    ledger_tx_ids: set,
+    ledger_accounts: set,
+    ledger_transactions: dict | None = None,
+) -> dict:
+    """Deterministically verify cited tx_ids, accounts, amounts, timestamps, and duplicates against the active ledger."""
     checked = 0
     mismatches = []
+    seen_tx_ids: set[str] = set()
+    tx_lookup = ledger_transactions or {}
 
     def _check_account(acc: str, location: str):
         nonlocal checked
@@ -228,13 +235,44 @@ def verify_evidence(package: dict, ledger_tx_ids: set, ledger_accounts: set) -> 
         if acc not in ledger_accounts:
             mismatches.append({"type": "account_id", "value": acc, "location": location})
 
-    def _check_tx(tx_id: str, location: str):
+    def _check_tx(tx_id: str | None, location: str, tx_record: dict | None = None):
         nonlocal checked
-        if not tx_id:
-            return
         checked += 1
+        if not tx_id:
+            mismatches.append({"type": "missing_tx_id", "value": None, "location": location})
+            return
+        if tx_id in seen_tx_ids:
+            mismatches.append({"type": "duplicate_tx_id", "value": tx_id, "location": location})
+        seen_tx_ids.add(tx_id)
         if tx_id not in ledger_tx_ids:
             mismatches.append({"type": "tx_id", "value": tx_id, "location": location})
+            return
+        if tx_record and tx_id in tx_lookup:
+            ref = tx_lookup[tx_id]
+            if tx_record.get("amount") is not None and ref.get("amount") is not None:
+                try:
+                    if abs(float(tx_record["amount"]) - float(ref["amount"])) > 1e-2:
+                        mismatches.append({
+                            "type": "amount_mismatch",
+                            "value": tx_record["amount"],
+                            "expected": ref["amount"],
+                            "location": f"{location}.amount",
+                        })
+                except (TypeError, ValueError):
+                    mismatches.append({
+                        "type": "amount_mismatch",
+                        "value": tx_record["amount"],
+                        "expected": ref["amount"],
+                        "location": f"{location}.amount",
+                    })
+            if tx_record.get("timestamp") is not None and ref.get("timestamp") is not None:
+                if str(tx_record["timestamp"]).strip() != str(ref["timestamp"]).strip():
+                    mismatches.append({
+                        "type": "timestamp_mismatch",
+                        "value": tx_record["timestamp"],
+                        "expected": ref["timestamp"],
+                        "location": f"{location}.timestamp",
+                    })
 
     _check_account(package.get("subject_account"), "subject_account")
     _check_account(package.get("account_summary", {}).get("account_id"), "account_summary.account_id")
@@ -254,7 +292,7 @@ def verify_evidence(package: dict, ledger_tx_ids: set, ledger_accounts: set) -> 
             _check_account(node, f"chain_of_custody.fund_flow_chains[{idx}].chain")
 
     for idx, tx in enumerate(package.get("cited_transactions", [])):
-        _check_tx(tx.get("tx_id"), f"cited_transactions[{idx}].tx_id")
+        _check_tx(tx.get("tx_id"), f"cited_transactions[{idx}].tx_id", tx_record=tx)
         _check_account(tx.get("sender_id"), f"cited_transactions[{idx}].sender_id")
         _check_account(tx.get("receiver_id"), f"cited_transactions[{idx}].receiver_id")
 
