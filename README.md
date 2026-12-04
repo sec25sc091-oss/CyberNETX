@@ -1,5 +1,7 @@
 # TraceNetX: Intelligent Financial Fraud & Risk Detection Network
 
+[![CI](https://github.com/learnfast12/CyberNetX_Commit/actions/workflows/ci.yml/badge.svg)](https://github.com/learnfast12/CyberNetX_Commit/actions/workflows/ci.yml)
+
 > A behavioral anomaly engine that analyzes connected transaction graphs to expose and stop coordinated financial fraud.
 
 **Live demo:** https://tracenetx-ten.vercel.app/
