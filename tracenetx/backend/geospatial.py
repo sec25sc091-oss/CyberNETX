@@ -4,8 +4,9 @@ Aggregates real Neo4j transaction data by city into fraud/scam hotspots.
 Severity and type are derived from the same account-naming risk convention
 used in graph.py's override_risk (CRIMINAL/DEALER/CRYPTO/HAWALA/SHELL).
 """
-from fastapi import APIRouter
 from datetime import datetime, timedelta
+
+from fastapi import APIRouter
 from graph import driver
 
 router = APIRouter()

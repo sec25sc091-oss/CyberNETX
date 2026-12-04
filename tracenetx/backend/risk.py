@@ -1,5 +1,6 @@
 import pandas as pd
 
+
 def calculate_risk(account_id: str):
     df = pd.read_csv("transactions.csv")
     score = 0
@@ -55,7 +56,7 @@ def calculate_risk(account_id: str):
             elif span <= 120:
                 score += 15
                 flags.append("Rapid transfers within 2-hour window")
-        except:
+        except (ValueError, TypeError):
             pass
 
     # Flag 6: multi-state outgoing

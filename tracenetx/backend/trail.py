@@ -25,7 +25,6 @@ Pure pandas / stdlib. Never reads account names. Works for any uploaded dataset.
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Dict, List
 
 import pandas as pd
 
@@ -43,12 +42,12 @@ def trace_taint(tx: pd.DataFrame, complaints: pd.DataFrame) -> dict:
     """
     tx = tx.dropna(subset=["ts"]).sort_values("ts", kind="stable").reset_index(drop=True)
 
-    held: Dict[str, float] = defaultdict(float)
-    taint: Dict[str, Dict[str, float]] = defaultdict(dict)       # acc -> complaint_id -> tainted amount
-    hops: Dict[tuple, int] = {}                                   # (acc, cid) -> min hops from seed
-    pred: Dict[tuple, tuple] = {}                                 # (acc, cid) -> (sender, ts, tainted_amt, amount)
-    inflow_total: Dict[str, float] = defaultdict(float)
-    received: Dict[str, Dict[str, float]] = defaultdict(dict)    # cumulative taint EVER received (pass-through counts)
+    held: dict[str, float] = defaultdict(float)
+    taint: dict[str, dict[str, float]] = defaultdict(dict)       # acc -> complaint_id -> tainted amount
+    hops: dict[tuple, int] = {}                                   # (acc, cid) -> min hops from seed
+    pred: dict[tuple, tuple] = {}                                 # (acc, cid) -> (sender, ts, tainted_amt, amount)
+    inflow_total: dict[str, float] = defaultdict(float)
+    received: dict[str, dict[str, float]] = defaultdict(dict)    # cumulative taint EVER received (pass-through counts)
 
     # seeds: victim money lands on the reported account SEED_WINDOW_DAYS before the complaint
     seeds = []
@@ -101,7 +100,7 @@ def trace_taint(tx: pd.DataFrame, complaints: pd.DataFrame) -> dict:
     loss_of = {r.complaint_id: float(r.amount_lost) for r in complaints.itertuples()}
     home_of = {r.complaint_id: r.reported_account for r in complaints.itertuples()}
 
-    accounts: Dict[str, dict] = {}
+    accounts: dict[str, dict] = {}
     for acc, cmap in received.items():
         reaching = {c: v for c, v in cmap.items()
                     if home_of.get(c) != acc and v >= max(MIN_TAINT, MIN_SHARE_OF_COMPLAINT * loss_of.get(c, 0))}
@@ -122,7 +121,7 @@ def trace_taint(tx: pd.DataFrame, complaints: pd.DataFrame) -> dict:
     return {"accounts": accounts, "pred": pred, "hops": hops, "home": home_of}
 
 
-def heaviest_chain(result: dict, account: str, max_len: int = 12) -> List[dict]:
+def heaviest_chain(result: dict, account: str, max_len: int = 12) -> list[dict]:
     """Reconstruct the heaviest time-ordered chain delivering victim money to `account`.
 
     Returns hops oldest-first: [{from, to, timestamp, amount, tainted_amount, complaint_id}, ...]

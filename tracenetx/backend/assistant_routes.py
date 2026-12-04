@@ -7,7 +7,7 @@ import os
 import secrets
 import threading
 import time
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -20,7 +20,7 @@ _CLEARED: set[str] = set()
 _DISPOSITIONS: list[dict[str, Any]] = []
 
 
-def get_account_override(account_id: str) -> Optional[dict[str, Any]]:
+def get_account_override(account_id: str) -> dict[str, Any] | None:
     """Return live watchlist/feedback override for an account if present."""
     with _STATE_LOCK:
         if account_id in _CLEARED:
@@ -33,7 +33,7 @@ def _expected_api_key() -> str:
     return os.environ.get("API_KEY") or os.environ.get("TRACENETX_API_KEY") or ""
 
 
-def require_api_key(x_api_key: Optional[str] = Header(default=None, alias="X-API-Key")) -> str:
+def require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
     """Fail-closed constant-time X-API-Key validation."""
     expected = _expected_api_key()
     if not expected or not x_api_key or not secrets.compare_digest(x_api_key, expected):
@@ -53,8 +53,8 @@ class InvestigateRequest(BaseModel):
     threat_score: float = Field(ge=0, le=100)
     indicator_type: str = "payee"
     indicator_value: str = Field(min_length=1)
-    domain: Optional[str] = None
-    ip: Optional[str] = None
+    domain: str | None = None
+    ip: str | None = None
 
 
 class FeedbackRequest(BaseModel):

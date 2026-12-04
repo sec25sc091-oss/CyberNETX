@@ -12,10 +12,9 @@ Never reads account names.
 from collections import deque
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
-
 from complaints import complaint_engine
 from dataset_manager import dataset_manager
+from fastapi import APIRouter, HTTPException
 
 router = APIRouter(tags=["timeline"])
 

@@ -1,5 +1,6 @@
-import aiosqlite
 from datetime import datetime, timedelta
+
+import aiosqlite
 
 DB_PATH = "sentinel.db"
 

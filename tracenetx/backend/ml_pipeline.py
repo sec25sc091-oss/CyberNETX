@@ -1,13 +1,15 @@
-import pandas as pd
-from sklearn.ensemble import RandomForestClassifier, IsolationForest
-from sklearn.preprocessing import MinMaxScaler
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import classification_report, roc_auc_score
-from imblearn.over_sampling import SMOTE
-import xgboost as xgb
-import lightgbm as lgb
-import shap
 import warnings
+
+import lightgbm as lgb
+import pandas as pd
+import shap
+import xgboost as xgb
+from imblearn.over_sampling import SMOTE
+from sklearn.ensemble import IsolationForest, RandomForestClassifier
+from sklearn.metrics import classification_report, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import MinMaxScaler
+
 warnings.filterwarnings('ignore')
 
 # Structural roles that run or direct the network are never "possible victims".
@@ -63,7 +65,7 @@ class TraceNetXMLPipeline:
                     span = (times.iloc[-1] - times.iloc[0]).total_seconds() / 3600
                     if span <= 2:
                         rapid_transfer = 1
-                except:
+                except (ValueError, TypeError):
                     pass
             if rapid_transfer == 0 and len(outgoing) >= 1 and len(incoming) >= 1:
                 try:
@@ -72,7 +74,7 @@ class TraceNetXMLPipeline:
                     latency = (first_out - last_in).total_seconds() / 3600
                     if 0 <= latency <= 2:
                         rapid_transfer = 1
-                except:
+                except (ValueError, TypeError):
                     pass
 
             # Smurfing detection (many small outgoing)
@@ -135,7 +137,7 @@ class TraceNetXMLPipeline:
         try:
             smote = SMOTE(random_state=42)
             X_res, y_res = smote.fit_resample(X_scaled, y)
-        except:
+        except (ValueError, RuntimeError):
             X_res, y_res = X_scaled, y
 
         try:
@@ -339,7 +341,7 @@ class TraceNetXMLPipeline:
                 direction = "increases" if impact > 0 else "decreases"
                 explanation.append(f"{feat} {direction} risk (impact: {impact:.3f})")
             return " | ".join(explanation)
-        except:
+        except (ValueError, IndexError, TypeError, AttributeError):
             return "Explanation unavailable"
 
     def get_flags(self, features):

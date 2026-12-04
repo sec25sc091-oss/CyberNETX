@@ -3,8 +3,9 @@ import ipaddress
 import re
 import socket
 from urllib.parse import urlparse
-from playwright.async_api import async_playwright, TimeoutError as PWTimeout
 
+from playwright.async_api import TimeoutError as PWTimeout
+from playwright.async_api import async_playwright
 
 _BLOCKED_NETS = (
     ipaddress.ip_network("0.0.0.0/8"),

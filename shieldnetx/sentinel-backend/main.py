@@ -1,18 +1,18 @@
 import asyncio
-import os
+import hashlib
 import json
+import os
 import urllib.request
 from urllib.parse import urlparse
+
+import uvicorn
+from database import Database
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import Optional
-import uvicorn
-import hashlib
-from scanner import ThreatScanner
-from sandbox import GhostSandbox
 from guardian import GuardianAlert
-from database import Database
+from pydantic import BaseModel
+from sandbox import GhostSandbox
+from scanner import ThreatScanner
 
 app = FastAPI(title="ShieldNetX API", version="1.0.0")
 
@@ -36,10 +36,10 @@ async def startup():
 
 class ScanRequest(BaseModel):
     url: str
-    message: Optional[str] = None
-    user_ip: Optional[str] = "unknown"
-    guardian_number: Optional[str] = None
-    unknown_sender: Optional[bool] = False  # Signal 6 from Android app
+    message: str | None = None
+    user_ip: str | None = "unknown"
+    guardian_number: str | None = None
+    unknown_sender: bool | None = False  # Signal 6 from Android app
 
 @app.get("/")
 async def root():
@@ -148,6 +148,7 @@ if __name__ == "__main__":
     uvicorn.run("main:app", host=os.environ.get("HOST", "127.0.0.1"), port=8000, reload=False)
 
 from virustotal import scan_url as vt_scan
+
 
 @app.post("/vt-scan")
 async def virustotal_scan(request: Request):

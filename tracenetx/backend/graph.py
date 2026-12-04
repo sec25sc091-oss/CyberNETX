@@ -1,8 +1,9 @@
 import os
+
 import networkx as nx
+import pandas as pd
 from neo4j import GraphDatabase
 from neo4j.exceptions import DriverError, Neo4jError
-import pandas as pd
 
 URI = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
 AUTH = (os.environ.get("NEO4J_USER", "neo4j"), os.environ.get("NEO4J_PASSWORD", ""))
@@ -46,9 +47,9 @@ def init_db(csv_path="transactions.csv"):
             session.run(q, rows=rows[i:i + 1000])
 
 def get_graph_data(case_id=None):
-    from ml_pipeline import ml_pipeline
-    from dataset_manager import dataset_manager
     import pandas as pd
+    from dataset_manager import dataset_manager
+    from ml_pipeline import ml_pipeline
 
     df = pd.read_csv(dataset_manager.get_active_path())
 

@@ -7,8 +7,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from simulator import simulate          # noqa: E402
-from trail import trace_taint           # noqa: E402
+from simulator import simulate  # noqa: E402
+from trail import trace_taint  # noqa: E402
 
 
 def _tx(rows):
@@ -69,8 +69,8 @@ def test_complaints_only_name_first_hop_accounts():
 # ── API (pandas-only paths; works without Neo4j) ─────────────────────────────────────────────
 @pytest.fixture(scope="module")
 def client():
-    from fastapi.testclient import TestClient
     import main
+    from fastapi.testclient import TestClient
     return TestClient(main.app)
 
 

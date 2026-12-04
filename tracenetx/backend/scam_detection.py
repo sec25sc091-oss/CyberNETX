@@ -14,10 +14,10 @@ Stages (real-world escalation order):
   3. ISOLATION_PRESSURE   - "don't hang up", "don't tell anyone", surveillance claims
   4. PAYMENT_DEMAND       - asks for money transfer to "prove innocence"
 """
+import re
+
 from fastapi import APIRouter
 from pydantic import BaseModel
-from typing import Optional
-import re
 
 router = APIRouter()
 
@@ -62,9 +62,9 @@ STAGE_LABEL = {
 
 class TranscriptInput(BaseModel):
     transcript: str
-    caller_number: Optional[str] = None
-    claimed_authority: Optional[str] = None
-    call_duration_minutes: Optional[float] = None
+    caller_number: str | None = None
+    claimed_authority: str | None = None
+    call_duration_minutes: float | None = None
 
 
 def scan_transcript(text: str):

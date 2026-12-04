@@ -1,5 +1,6 @@
 from datetime import datetime
 
+
 class ResponseEngine:
 
     def generate_evidence_package(self, account_id: str, risk_result: dict, graph_report: dict):

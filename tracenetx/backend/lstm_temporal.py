@@ -1,5 +1,7 @@
-import pandas as pd
 import warnings
+
+import pandas as pd
+
 warnings.filterwarnings('ignore')
 
 class TemporalPatternEngine:
@@ -33,7 +35,7 @@ class TemporalPatternEngine:
         try:
             outgoing['timestamp'] = pd.to_datetime(outgoing['timestamp'])
             incoming['timestamp'] = pd.to_datetime(incoming['timestamp'])
-        except:
+        except (ValueError, TypeError):
             return None
 
         # PATTERN 1 — DORMANT REACTIVATION
@@ -139,7 +141,7 @@ class TemporalPatternEngine:
         avg_rate = len(times) / total_span  # txns per hour
 
         # Check if any 2hr window has 3x the average rate
-        for i, t in enumerate(times):
+        for _i, t in enumerate(times):
             window_end = t + pd.Timedelta(hours=2)
             window_txns = outgoing[
                 (outgoing['timestamp'] >= t) &

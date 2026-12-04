@@ -17,10 +17,9 @@ import uuid
 from collections import defaultdict, deque
 
 import pandas as pd
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-
 from dataset_manager import dataset_manager
-from trail import trace_taint, heaviest_chain
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from trail import heaviest_chain, trace_taint
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_COMPLAINTS = os.path.join(BASE_DIR, "complaints.csv")
@@ -294,7 +293,7 @@ def upload_complaints(file: UploadFile = File(...), _key: str = Depends(require_
     try:
         info = complaint_engine.upload(safe_name, data)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     return {"status": "ok", "active": info}
 
 

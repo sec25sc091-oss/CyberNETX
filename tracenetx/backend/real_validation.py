@@ -8,17 +8,25 @@ the real BOI dataset has account-level behavioral features only, no
 sender/receiver relationship data, so it cannot drive the graph views.
 """
 import os
-import numpy as np
-from sklearn.model_selection import StratifiedKFold, train_test_split, GridSearchCV
-from sklearn.metrics import roc_auc_score, precision_score, recall_score, f1_score, confusion_matrix, brier_score_loss, average_precision_score
-from sklearn.preprocessing import StandardScaler
-from imblearn.over_sampling import SMOTE
-import xgboost as xgb
-import lightgbm as lgb
-from sklearn.linear_model import LogisticRegression
-import shap
 
+import lightgbm as lgb
+import numpy as np
+import shap
+import xgboost as xgb
+from imblearn.over_sampling import SMOTE
 from ml_pipeline import TraceNetXMLPipeline
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (
+    average_precision_score,
+    brier_score_loss,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.preprocessing import StandardScaler
 
 REAL_DATASET_PATH = os.environ.get(
     "TRACENETX_REAL_DATASET",

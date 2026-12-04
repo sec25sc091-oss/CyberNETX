@@ -1,6 +1,7 @@
 """Structural role classifier: account -> role, from transaction-graph shape only.
 Never reads account names, so renaming an account cannot change its role."""
 import statistics
+
 import pandas as pd
 
 

@@ -447,12 +447,7 @@ function SpiderMap({ graphData, onNodeClick, organized = true }) {
       }
     };
     canvas.addEventListener("click", handleClick);
-    const summaryRows = React.useMemo(
-    () => (graphData?.nodes || []).slice(0, 25),
-    [graphData]
-  );
-
-  return () => { cancelAnimationFrame(state.animId); canvas.removeEventListener("click", handleClick); };
+    return () => { cancelAnimationFrame(state.animId); canvas.removeEventListener("click", handleClick); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graphData, organized]);
 

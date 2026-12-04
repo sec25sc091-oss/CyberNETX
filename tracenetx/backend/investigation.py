@@ -4,11 +4,10 @@ GET /baseline/deviation            per-account deviation-from-normal scores
 GET /investigation/priority        ranked leads = ML risk + complaint correlation + baseline deviation
 """
 import pandas as pd
-from fastapi import APIRouter
-
 from baseline import baseline_deviation
 from complaints import complaint_engine
 from dataset_manager import dataset_manager
+from fastapi import APIRouter
 from ml_pipeline import ml_pipeline
 from roles import assign_roles
 

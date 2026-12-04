@@ -1,6 +1,7 @@
 import os
 import uuid
 from datetime import datetime
+
 import pandas as pd
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -34,7 +35,9 @@ class DatasetManager:
             }
         }
         # re-register uploads that survived a restart
-        import glob as _glob, os as _os, datetime as _dt
+        import datetime as _dt
+        import glob as _glob
+        import os as _os
         _up = _os.path.join(_os.path.dirname(DEFAULT_DATASET), "uploaded_datasets")
         for _fp in sorted(_glob.glob(_os.path.join(_up, "*.csv")), key=_os.path.getmtime):
             _id, _sep, _nm = _os.path.basename(_fp).partition("_")
@@ -78,7 +81,7 @@ class DatasetManager:
             df = pd.read_csv(save_path)
         except Exception as e:
             os.remove(save_path)
-            raise ValueError(f"Could not parse CSV: {e}")
+            raise ValueError(f"Could not parse CSV: {e}") from e
 
         try:
             self.validate_schema(df)

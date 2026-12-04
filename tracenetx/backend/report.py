@@ -10,13 +10,12 @@ from datetime import datetime
 from html import escape
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import HTMLResponse
-
 from complaints import complaint_engine
 from dataset_manager import dataset_manager
-from ml_pipeline import ml_pipeline
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import HTMLResponse
 from investigation import priority as _priority
+from ml_pipeline import ml_pipeline
 from trail import heaviest_chain
 
 router = APIRouter(tags=["report"])

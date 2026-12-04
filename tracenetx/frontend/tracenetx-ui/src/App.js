@@ -8,75 +8,12 @@ import CityMap from "./CityMap";
 import Dataset from "./Dataset";
 import Investigation from "./Investigation";
 import SoaRanking from "./SoaRanking";
+import MlAnalysisTab from "./components/MlAnalysisTab";
+import IntelligenceTab from "./components/IntelligenceTab";
+import TemporalTab from "./components/TemporalTab";
+import EvidenceTab from "./components/EvidenceTab";
+import { COLORS } from "./components/uiPrimitives";
 import "./App.css";
-
-const COLORS = {
-  critical: "#FF2D2D",
-  high: "#FF6B00",
-  medium: "#FFB800",
-  low: "#00C853",
-  clear: "#00C853",
-  gold: "#C9A84C",
-  navy: "#0A0E1A",
-  navyCard: "#0D1220",
-  navyBorder: "#1A2035",
-  navyAccent: "#151B2E",
-  text: "#E2E8F0",
-  textMuted: "#64748B",
-  textDim: "#94A3B8",
-};
-
-const getRiskColor = (level) => {
-  const map = { CRITICAL: COLORS.critical, HIGH: COLORS.high, MEDIUM: COLORS.medium, LOW: COLORS.low, CLEAR: COLORS.clear };
-  return map[level] || COLORS.textMuted;
-};
-
-const getRiskBg = (level) => {
-  const map = { CRITICAL: "#1A0505", HIGH: "#1A0D00", MEDIUM: "#1A1400", LOW: "#051A0D", CLEAR: "#051A0D" };
-  return map[level] || "#0D1220";
-};
-
-const SectionCard = ({ color = COLORS.gold, title, subtitle, children, empty }) => (
-  <div style={{
-    background: COLORS.navyCard,
-    border: `1px solid ${COLORS.navyBorder}`,
-    borderLeft: `3px solid ${color}`,
-    borderRadius: "6px",
-    padding: "20px 24px",
-    marginBottom: "16px",
-  }}>
-    <div style={{ marginBottom: "14px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
-        <div style={{ width: "6px", height: "6px", borderRadius: "50%", background: color, boxShadow: `0 0 6px ${color}` }} />
-        <span style={{ color, fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.72em", letterSpacing: "2px", fontWeight: "600", textTransform: "uppercase" }}>{title}</span>
-      </div>
-      {subtitle && <div style={{ color: COLORS.textMuted, fontSize: "0.78em", paddingLeft: "16px" }}>{subtitle}</div>}
-    </div>
-    {empty
-      ? <div style={{ color: COLORS.textMuted, fontSize: "0.82em", fontStyle: "italic", padding: "8px 0" }}>No data detected</div>
-      : children}
-  </div>
-);
-
-const RiskBadge = ({ level }) => (
-  <span style={{
-    background: getRiskColor(level),
-    color: "#000",
-    padding: "2px 10px",
-    borderRadius: "3px",
-    fontSize: "0.68em",
-    fontWeight: "800",
-    fontFamily: "'IBM Plex Mono', monospace",
-    letterSpacing: "1px",
-  }}>{level}</span>
-);
-
-const DataRow = ({ label, value, color }) => (
-  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0", borderBottom: `1px solid ${COLORS.navyBorder}` }}>
-    <span style={{ color: COLORS.textMuted, fontSize: "0.78em", fontFamily: "'IBM Plex Mono', monospace" }}>{label}</span>
-    <span style={{ color: color || COLORS.text, fontSize: "0.82em", fontFamily: "'IBM Plex Mono', monospace", fontWeight: "600" }}>{value}</span>
-  </div>
-);
 
 function App() {
   const [graphData, setGraphData] = useState({ nodes: [], edges: [] });
@@ -435,268 +372,19 @@ function App() {
         )}
 
         {activeTab === "ml" && (
-          <div style={{ flex: 1, overflowY: "auto", padding: "24px", background: COLORS.navy }}>
-            <div style={{ marginBottom: "24px" }}>
-              <div style={{ color: COLORS.gold, fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.7em", letterSpacing: "2px", marginBottom: "4px" }}>DETECT LAYER</div>
-              <h2 style={{ color: COLORS.text, fontSize: "1.3em", fontWeight: "700", margin: 0 }}>ML Analysis</h2>
-              <p style={{ color: COLORS.textMuted, fontSize: "0.8em", margin: "6px 0 0" }}>XGBoost + LightGBM + Random Forest ensemble · SHAP explainability</p>
-            </div>
-            {mlLoading && <div className="loading">Running ML pipeline...</div>}
-            {mlData && (
-              <>
-                <div style={{ display: "flex", gap: "10px", marginBottom: "24px", flexWrap: "wrap" }}>
-                  {[
-                    ["CRITICAL", mlData.critical, COLORS.critical],
-                    ["HIGH", mlData.high, COLORS.high],
-                    ["MEDIUM", mlData.medium, COLORS.medium],
-                    ["LOW", mlData.low, COLORS.low],
-                    ["CLEAR", mlData.clear, COLORS.clear],
-                  ].map(([level, count, color]) => (
-                    <div key={level} style={{
-                      background: COLORS.navyCard, border: `1px solid ${COLORS.navyBorder}`,
-                      borderTop: `2px solid ${color}`,
-                      borderRadius: "6px", padding: "14px 20px", textAlign: "center", minWidth: "90px",
-                    }}>
-                      <div style={{ color, fontSize: "1.8em", fontWeight: "800", fontFamily: "'IBM Plex Mono', monospace" }}>{count}</div>
-                      <div style={{ color: COLORS.textMuted, fontSize: "0.65em", letterSpacing: "1px", marginTop: "2px", fontFamily: "'IBM Plex Mono', monospace" }}>{level}</div>
-                    </div>
-                  ))}
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  {mlData.results.map(r => (
-                    <div key={r.account_id} style={{
-                      background: COLORS.navyCard,
-                      border: `1px solid ${COLORS.navyBorder}`,
-                      borderLeft: `3px solid ${getRiskColor(r.risk_level)}`,
-                      borderRadius: "6px", padding: "16px",
-                    }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                          <span style={{ color: getRiskColor(r.risk_level), fontWeight: "700", fontSize: "1em", fontFamily: "'IBM Plex Mono', monospace" }}>{r.account_id}</span>
-                          <RiskBadge level={r.risk_level} />
-                          {r.mule_type !== "N/A" && <span style={{ background: COLORS.navyAccent, color: COLORS.textDim, padding: "2px 8px", borderRadius: "3px", fontSize: "0.68em", fontFamily: "'IBM Plex Mono', monospace" }}>{r.mule_type}</span>}
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                          <div style={{ width: "100px", height: "4px", background: "#1A2035", borderRadius: "2px" }}>
-                            <div style={{ width: `${r.risk_score}%`, height: "100%", background: getRiskColor(r.risk_level), borderRadius: "2px" }}></div>
-                          </div>
-                          <span style={{ color: getRiskColor(r.risk_level), fontWeight: "700", fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.85em" }}>{r.risk_score.toFixed(1)}</span>
-                        </div>
-                      </div>
-                      <div style={{ color: COLORS.textMuted, fontSize: "0.78em", marginBottom: "8px" }}>
-                        <span style={{ color: COLORS.textDim }}>ACTION: </span>{r.recommended_action}
-                      </div>
-                      {r.flags.length > 0 && (
-                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "8px" }}>
-                          {r.flags.map((f, i) => (
-                            <span key={i} style={{
-                              background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`,
-                              color: COLORS.textDim, padding: "2px 8px", borderRadius: "12px", fontSize: "0.72em",
-                              fontFamily: "'IBM Plex Mono', monospace",
-                            }}>{f}</span>
-                          ))}
-                        </div>
-                      )}
-                      <div style={{ color: COLORS.textMuted, fontSize: "0.72em", fontStyle: "italic", borderTop: `1px solid ${COLORS.navyBorder}`, paddingTop: "8px", marginTop: "4px" }}>
-                        SHAP · {r.shap_explanation}
-                      </div>
-                      <button onClick={() => { fetchEvidence(r.account_id); setActiveTab("evidence"); }} style={{
-                        marginTop: "10px", padding: "4px 14px",
-                        background: "#C9A84C12", border: `1px solid ${COLORS.gold}88`,
-                        color: COLORS.gold, borderRadius: "4px", cursor: "pointer",
-                        fontSize: "0.72em", fontFamily: "'IBM Plex Mono', monospace",
-                        letterSpacing: "0.5px",
-                      }}>⚡ EVIDENCE PACKAGE</button>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          <MlAnalysisTab
+            mlLoading={mlLoading}
+            mlData={mlData}
+            onOpenEvidence={(id) => { fetchEvidence(id); setActiveTab("evidence"); }}
+          />
         )}
 
         {activeTab === "intelligence" && (
-          <div style={{ flex: 1, overflowY: "auto", padding: "24px", background: COLORS.navy }}>
-            <div style={{ marginBottom: "24px" }}>
-              <div style={{ color: COLORS.gold, fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.7em", letterSpacing: "2px", marginBottom: "4px" }}>INVESTIGATE LAYER</div>
-              <h2 style={{ color: COLORS.text, fontSize: "1.3em", fontWeight: "700", margin: 0 }}>Graph Intelligence</h2>
-              <p style={{ color: COLORS.textMuted, fontSize: "0.8em", margin: "6px 0 0" }}>Community detection · Convergence analysis · Hawala mapping · Crypto monitoring</p>
-            </div>
-            {intelLoading && <div className="loading">Running graph intelligence...</div>}
-            {intelData && (
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <SectionCard color="#4488FF" title="Community Detection — Mule Clusters" subtitle={intelData.community_detection?.analysis}>
-                  {intelData.community_detection?.clusters?.map((c, i) => (
-                    <div key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`, borderRadius: "4px", padding: "12px 14px", marginBottom: "8px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                        <span style={{ color: COLORS.text, fontWeight: "700", fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.85em" }}>{c.coordinator}</span>
-                        <RiskBadge level={c.threat_level} />
-                      </div>
-                      <div style={{ color: COLORS.textMuted, fontSize: "0.75em", fontFamily: "'IBM Plex Mono', monospace" }}>
-                        {c.mule_accounts.join(" → ")} · {c.inbound_count} inbound
-                      </div>
-                    </div>
-                  ))}
-                </SectionCard>
-
-                <SectionCard color="#A855F7" title="Convergence Analysis — Lieutenant Nodes" subtitle={intelData.convergence_analysis?.analysis}>
-                  {intelData.convergence_analysis?.potential_lieutenants?.map((l, i) => (
-                    <div key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`, borderRadius: "4px", padding: "12px 14px", marginBottom: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <div>
-                        <div style={{ color: COLORS.text, fontWeight: "700", fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.85em" }}>{l.account}</div>
-                        <div style={{ color: COLORS.textMuted, fontSize: "0.72em", marginTop: "2px" }}>{l.threat}</div>
-                      </div>
-                      <div style={{ textAlign: "right" }}>
-                        <div style={{ color: "#A855F7", fontFamily: "'IBM Plex Mono', monospace", fontSize: "1.2em", fontWeight: "800" }}>{l.source_count}</div>
-                        <div style={{ color: COLORS.textMuted, fontSize: "0.65em", letterSpacing: "1px" }}>SOURCE CHAINS</div>
-                      </div>
-                    </div>
-                  ))}
-                </SectionCard>
-
-                <SectionCard color={COLORS.high} title="Coordination Detection — Synchronized Bursts" subtitle={intelData.coordination_detection?.analysis}>
-                  {intelData.coordination_detection?.coordinated_bursts?.map((b, i) => (
-                    <div key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`, borderLeft: `2px solid ${COLORS.high}`, borderRadius: "4px", padding: "12px 14px", marginBottom: "8px" }}>
-                      <div style={{ color: COLORS.high, fontWeight: "700", fontSize: "0.78em", fontFamily: "'IBM Plex Mono', monospace", marginBottom: "6px" }}>{b.alert}</div>
-                      <DataRow label="WINDOW" value={`${b.window_start?.slice(0, 16)} → ${b.window_end?.slice(0, 16)}`} />
-                      <DataRow label="TRANSACTIONS" value={b.transaction_count} color={COLORS.gold} />
-                      <DataRow label="AMOUNT" value={`₹${(b.total_amount / 100000).toFixed(1)}L`} color={COLORS.gold} />
-                      <div style={{ color: COLORS.textMuted, fontSize: "0.72em", fontFamily: "'IBM Plex Mono', monospace", marginTop: "6px" }}>
-                        {b.accounts_involved?.join(", ")}
-                      </div>
-                    </div>
-                  ))}
-                </SectionCard>
-
-                <SectionCard color={COLORS.low} title="Identity Fusion — Shared Identifiers" subtitle={intelData.identity_fusion?.analysis} empty={!intelData.identity_fusion?.identity_links?.length}>
-                  {intelData.identity_fusion?.identity_links?.map((l, i) => (
-                    <div key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`, borderRadius: "4px", padding: "12px 14px", marginBottom: "8px" }}>
-                      <div style={{ color: COLORS.text, fontWeight: "700", fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.85em", marginBottom: "6px" }}>{l.account1} ↔ {l.account2}</div>
-                      <DataRow label="SHARED IP" value={l.shared_ip} />
-                      <DataRow label="CITY" value={l.city} />
-                      <div style={{ color: COLORS.high, fontSize: "0.72em", marginTop: "6px" }}>{l.alert}</div>
-                    </div>
-                  ))}
-                </SectionCard>
-
-                <SectionCard color="#F472B6" title="Hawala Broker Detection" subtitle={intelData.hawala_detection?.analysis}>
-                  {intelData.hawala_detection?.brokers?.map((b, i) => (
-                    <div key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`, borderRadius: "4px", padding: "12px 14px", marginBottom: "8px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                        <span style={{ color: COLORS.text, fontWeight: "700", fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.85em" }}>{b.account}</span>
-                        <RiskBadge level={b.severity} />
-                      </div>
-                      <DataRow label="SENDERS" value={b.unique_senders} />
-                      <DataRow label="RECEIVERS" value={b.unique_receivers} />
-                      <DataRow label="FORWARDING" value={`${(b.forwarding_ratio * 100).toFixed(0)}%`} color={COLORS.critical} />
-                      <DataRow label="INFLOW" value={`₹${(b.total_inflow / 100000).toFixed(1)}L`} color={COLORS.gold} />
-                      <DataRow label="OUTFLOW" value={`₹${(b.total_outflow / 100000).toFixed(1)}L`} color={COLORS.gold} />
-                      <div style={{ color: "#F472B6", fontSize: "0.72em", marginTop: "8px", fontStyle: "italic" }}>{b.threat}</div>
-                    </div>
-                  ))}
-                </SectionCard>
-
-                <SectionCard color="#22D3EE" title="Shell Company Detection" subtitle={intelData.shell_company_detection?.analysis}>
-                  {intelData.shell_company_detection?.shells?.map((s, i) => (
-                    <div key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`, borderRadius: "4px", padding: "12px 14px", marginBottom: "8px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                        <span style={{ color: COLORS.text, fontWeight: "700", fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.85em" }}>{s.account}</span>
-                        <RiskBadge level={s.severity} />
-                      </div>
-                      <DataRow label="TRANSACTIONS" value={s.transaction_count} />
-                      <DataRow label="ROUND AMOUNT %" value={`${s.round_amount_percentage}%`} />
-                      <DataRow label="SENDERS" value={s.unique_senders} />
-                      <DataRow label="TOTAL RECEIVED" value={`₹${(s.total_received / 100000).toFixed(1)}L`} color={COLORS.gold} />
-                      <div style={{ color: "#22D3EE", fontSize: "0.72em", marginTop: "8px", fontStyle: "italic" }}>{s.threat}</div>
-                    </div>
-                  ))}
-                </SectionCard>
-
-                <SectionCard color={COLORS.medium} title="Crypto Gateway Monitoring" subtitle={intelData.crypto_monitoring?.analysis}>
-                  <div style={{ color: COLORS.textMuted, fontSize: "0.7em", fontFamily: "'IBM Plex Mono', monospace", marginBottom: "12px", lineHeight: 1.6 }}>
-                    MONITORED: {intelData.crypto_monitoring?.monitored_exchanges?.join(" · ")}
-                  </div>
-                  {intelData.crypto_monitoring?.alerts?.map((a, i) => (
-                    <div key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`, borderLeft: `2px solid ${COLORS.critical}`, borderRadius: "4px", padding: "12px 14px", marginBottom: "8px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                        <span style={{ color: COLORS.text, fontWeight: "700", fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.85em" }}>{a.sender} → {a.destination}</span>
-                        <RiskBadge level={a.severity} />
-                      </div>
-                      <DataRow label="EXCHANGE" value={a.exchange} />
-                      <DataRow label="AMOUNT" value={`₹${(a.amount / 1000).toFixed(0)}K`} color={COLORS.gold} />
-                      <DataRow label="CITY" value={a.city} />
-                      <div style={{ color: COLORS.critical, fontSize: "0.72em", marginTop: "6px" }}>{a.alert}</div>
-                      <div style={{ color: COLORS.high, fontSize: "0.7em", fontStyle: "italic", marginTop: "2px" }}>{a.action}</div>
-                    </div>
-                  ))}
-                </SectionCard>
-
-                {intelData.batch_recruitment?.recruitment_batches?.length > 0 && (
-                  <SectionCard color={COLORS.low} title="Batch Recruitment Detection" subtitle={intelData.batch_recruitment?.analysis}>
-                    {intelData.batch_recruitment?.recruitment_batches?.map((b, i) => (
-                      <div key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`, borderRadius: "4px", padding: "12px 14px", marginBottom: "8px" }}>
-                        <div style={{ color: COLORS.text, fontWeight: "700", fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.82em", marginBottom: "6px" }}>{b.alert}</div>
-                        <DataRow label="CITY" value={b.city} />
-                        <DataRow label="SHARED IP" value={b.shared_ip} />
-                        <div style={{ color: COLORS.textMuted, fontSize: "0.72em", fontFamily: "'IBM Plex Mono', monospace", marginTop: "6px" }}>{b.accounts?.join(", ")}</div>
-                      </div>
-                    ))}
-                  </SectionCard>
-                )}
-              </div>
-            )}
-          </div>
+          <IntelligenceTab intelLoading={intelLoading} intelData={intelData} />
         )}
 
         {activeTab === "temporal" && (
-          <div style={{ flex: 1, overflowY: "auto", padding: "24px", background: COLORS.navy }}>
-            <div style={{ marginBottom: "24px" }}>
-              <div style={{ color: COLORS.gold, fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.7em", letterSpacing: "2px", marginBottom: "4px" }}>LIFECYCLE LAYER</div>
-              <h2 style={{ color: COLORS.text, fontSize: "1.3em", fontWeight: "700", margin: 0 }}>Temporal Analysis</h2>
-              <p style={{ color: COLORS.textMuted, fontSize: "0.8em", margin: "6px 0 0" }}>Rule-based sequence detection — Dormant reactivation · Delayed layering · Velocity spikes · Smurfing · Rapid forwarding</p>
-            </div>
-            {temporalLoading && <div className="loading">Running temporal analysis...</div>}
-            {temporalData && (
-              <>
-                <div style={{ background: COLORS.navyCard, border: `1px solid ${COLORS.navyBorder}`, borderRadius: "6px", padding: "14px 20px", marginBottom: "20px", display: "flex", alignItems: "center", gap: "10px" }}>
-                  <span style={{ color: COLORS.gold, fontWeight: "800", fontSize: "1.4em", fontFamily: "'IBM Plex Mono', monospace" }}>{temporalData.total_flagged}</span>
-                  <span style={{ color: COLORS.textMuted, fontSize: "0.82em" }}>accounts flagged with temporal anomaly patterns</span>
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  {temporalData.results.map(r => {
-                    const ROLE_COLOR = { CRIMINAL: "#FF2D2D", DEALER: "#FF2D2D", RECRUITER: "#FFA000", INTERMEDIARY: "#FFD600", CRYPTO: "#FF6B00", MULE: "#00C853" };
-                    const roleOn = !!r.role;
-                    const accent = roleOn ? ROLE_COLOR[r.role] : getRiskColor(r.temporal_risk_level);
-                    return (
-                    <div key={r.account_id} style={{ background: COLORS.navyCard, border: `1px solid ${COLORS.navyBorder}`, borderLeft: `3px solid ${accent}`, borderRadius: "6px", padding: "16px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "12px" }}>
-                        <span style={{ color: accent, fontWeight: "700", fontSize: "1em", fontFamily: "'IBM Plex Mono', monospace" }}>{r.account_id}</span>
-                        {roleOn ? <span style={{ background: accent + "22", border: `1px solid ${accent}`, color: accent, padding: "3px 10px", borderRadius: "4px", fontSize: "0.72em", fontWeight: "700", fontFamily: "'IBM Plex Mono', monospace" }}>{r.role}</span> : <RiskBadge level={r.temporal_risk_level} />}
-                      </div>
-                      {r.patterns_detected.map((p, i) => (
-                        <div key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`, borderLeft: `2px solid ${getRiskColor(p.severity)}`, borderRadius: "4px", padding: "10px 12px", marginBottom: "8px" }}>
-                          <div style={{ color: getRiskColor(p.severity), fontWeight: "700", fontSize: "0.78em", fontFamily: "'IBM Plex Mono', monospace" }}>{p.pattern}</div>
-                          <div style={{ color: COLORS.textDim, fontSize: "0.78em", marginTop: "4px" }}>{p.description}</div>
-                          <div style={{ color: COLORS.textMuted, fontSize: "0.72em", marginTop: "4px", fontStyle: "italic" }}>{p.alert}</div>
-                        </div>
-                      ))}
-                      <div style={{ marginTop: "12px" }}>
-                        <div style={{ color: COLORS.textMuted, fontSize: "0.65em", letterSpacing: "1px", fontFamily: "'IBM Plex Mono', monospace", marginBottom: "6px" }}>TIMELINE</div>
-                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                          {r.timeline_summary.map((t, i) => (
-                            <span key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${t.type === "INCOMING" ? COLORS.low : COLORS.critical}`, color: t.type === "INCOMING" ? COLORS.low : COLORS.critical, padding: "3px 8px", borderRadius: "3px", fontSize: "0.68em", fontFamily: "'IBM Plex Mono', monospace" }}>
-                              {t.direction} ₹{(t.amount / 1000).toFixed(0)}K {t.time?.slice(5, 16)}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </div>
+          <TemporalTab temporalLoading={temporalLoading} temporalData={temporalData} />
         )}
 
         {activeTab === "validation" && (
@@ -847,83 +535,11 @@ function App() {
         )}
 
         {activeTab === "evidence" && (
-          <div style={{ flex: 1, overflowY: "auto", padding: "24px", background: COLORS.navy }}>
-            <button onClick={() => setActiveTab("ml")} style={{ marginBottom: "16px", padding: "6px 16px", background: "#C9A84C12", border: `1px solid ${COLORS.gold}88`, color: COLORS.gold, borderRadius: "4px", cursor: "pointer", fontSize: "0.75em", fontFamily: "'IBM Plex Mono', monospace" }}>BACK TO ML ANALYSIS</button>
-            <div style={{ marginBottom: "24px" }}>
-              <div style={{ color: COLORS.gold, fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.7em", letterSpacing: "2px", marginBottom: "4px" }}>ACT LAYER</div>
-              <h2 style={{ color: COLORS.text, fontSize: "1.3em", fontWeight: "700", margin: 0 }}>Evidence Package</h2>
-            </div>
-            {evidenceLoading && <div className="loading">Generating court-ready evidence package...</div>}
-            {evidenceData && (
-              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                <div style={{ background: COLORS.navyCard, border: `1px solid ${COLORS.navyBorder}`, borderRadius: "6px", padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <div>
-                    <div style={{ color: COLORS.textMuted, fontSize: "0.65em", letterSpacing: "1px", fontFamily: "'IBM Plex Mono', monospace" }}>EVIDENCE ID</div>
-                    <div style={{ color: COLORS.gold, fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.85em", marginTop: "2px" }}>{evidenceData.evidence_id}</div>
-                  </div>
-                  <div style={{ color: COLORS.textMuted, fontSize: "0.72em", fontFamily: "'IBM Plex Mono', monospace" }}>{evidenceData.generated_at}</div>
-                </div>
-                <div style={{ background: getRiskBg(evidenceData.account_summary?.risk_level), border: `1px solid ${getRiskColor(evidenceData.account_summary?.risk_level)}44`, borderLeft: `3px solid ${getRiskColor(evidenceData.account_summary?.risk_level)}`, borderRadius: "6px", padding: "20px" }}>
-                  <div style={{ color: COLORS.textMuted, fontSize: "0.65em", letterSpacing: "1px", fontFamily: "'IBM Plex Mono', monospace", marginBottom: "8px" }}>PRIMARY SUBJECT</div>
-                  <div style={{ display: "flex", gap: "24px", flexWrap: "wrap", marginBottom: "12px" }}>
-                    <div>
-                      <div style={{ color: COLORS.textMuted, fontSize: "0.65em", letterSpacing: "1px" }}>ACCOUNT</div>
-                      <div style={{ color: getRiskColor(evidenceData.account_summary?.risk_level), fontSize: "1.1em", fontWeight: "700", fontFamily: "'IBM Plex Mono', monospace" }}>{evidenceData.account_summary?.account_id}</div>
-                    </div>
-                    <div>
-                      <div style={{ color: COLORS.textMuted, fontSize: "0.65em", letterSpacing: "1px" }}>RISK SCORE</div>
-                      <div style={{ color: getRiskColor(evidenceData.account_summary?.risk_level), fontSize: "1.8em", fontWeight: "800", fontFamily: "'IBM Plex Mono', monospace", lineHeight: 1 }}>{evidenceData.account_summary?.risk_score?.toFixed(1)}</div>
-                    </div>
-                    <div>
-                      <div style={{ color: COLORS.textMuted, fontSize: "0.65em", letterSpacing: "1px" }}>CLASSIFICATION</div>
-                      <div style={{ color: COLORS.text, fontSize: "0.9em", fontWeight: "600" }}>{evidenceData.account_summary?.mule_classification}</div>
-                    </div>
-                  </div>
-                  <div style={{ background: COLORS.navyAccent, borderRadius: "4px", padding: "10px 14px" }}>
-                    <div style={{ color: COLORS.textMuted, fontSize: "0.65em", letterSpacing: "1px", marginBottom: "4px" }}>RECOMMENDED ACTION</div>
-                    <div style={{ color: COLORS.high, fontWeight: "700", fontSize: "0.85em" }}>{evidenceData.account_summary?.recommended_action}</div>
-                  </div>
-                </div>
-                <SectionCard color="#4488FF" title="ML Analysis">
-                  <div style={{ color: COLORS.textMuted, fontSize: "0.78em", marginBottom: "10px" }}>{evidenceData.ml_analysis?.detection_method}</div>
-                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "12px" }}>
-                    {evidenceData.ml_analysis?.behavioral_flags?.map((f, i) => (
-                      <span key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.high}44`, color: COLORS.high, padding: "3px 10px", borderRadius: "3px", fontSize: "0.72em", fontFamily: "'IBM Plex Mono', monospace" }}>{f}</span>
-                    ))}
-                  </div>
-                  <div style={{ background: COLORS.navyAccent, padding: "10px 12px", borderRadius: "4px", color: COLORS.textMuted, fontSize: "0.75em", fontFamily: "'IBM Plex Mono', monospace" }}>
-                    SHAP · {evidenceData.ml_analysis?.shap_explanation}
-                  </div>
-                </SectionCard>
-                <SectionCard color={COLORS.low} title="Regulatory Output">
-                  <div style={{ display: "flex", gap: "10px", marginBottom: "14px", flexWrap: "wrap" }}>
-                    <span style={{ background: evidenceData.regulatory_output?.fiu_ind_str_required ? "#00C85318" : COLORS.navyAccent, border: `1px solid ${evidenceData.regulatory_output?.fiu_ind_str_required ? COLORS.low : COLORS.navyBorder}`, color: evidenceData.regulatory_output?.fiu_ind_str_required ? COLORS.low : COLORS.textMuted, padding: "6px 14px", borderRadius: "4px", fontSize: "0.72em", fontFamily: "'IBM Plex Mono', monospace", fontWeight: "600" }}>
-                      {evidenceData.regulatory_output?.fiu_ind_str_required ? "STR REQUIRED" : "STR NOT REQUIRED"}
-                    </span>
-                    <span style={{ background: evidenceData.regulatory_output?.immediate_freeze_required ? "#FF2D2D18" : COLORS.navyAccent, border: `1px solid ${evidenceData.regulatory_output?.immediate_freeze_required ? COLORS.critical : COLORS.navyBorder}`, color: evidenceData.regulatory_output?.immediate_freeze_required ? COLORS.critical : COLORS.textMuted, padding: "6px 14px", borderRadius: "4px", fontSize: "0.72em", fontFamily: "'IBM Plex Mono', monospace", fontWeight: "600" }}>
-                      {evidenceData.regulatory_output?.immediate_freeze_required ? "IMMEDIATE FREEZE" : "NO FREEZE REQUIRED"}
-                    </span>
-                  </div>
-                  {evidenceData.regulatory_output?.alerts?.map((a, i) => (
-                    <div key={i} style={{ background: COLORS.navyAccent, border: `1px solid ${COLORS.navyBorder}`, borderRadius: "4px", padding: "10px 12px", marginBottom: "8px" }}>
-                      <div style={{ color: COLORS.text, fontWeight: "600", fontSize: "0.82em", marginBottom: "4px" }}>{a.body}</div>
-                      <div style={{ color: COLORS.textMuted, fontSize: "0.75em" }}>{a.action}</div>
-                      <span style={{ display: "inline-block", marginTop: "6px", background: COLORS.high, color: "#000", padding: "1px 8px", borderRadius: "3px", fontSize: "0.65em", fontFamily: "'IBM Plex Mono', monospace", fontWeight: "800" }}>{a.priority}</span>
-                    </div>
-                  ))}
-                </SectionCard>
-                <SectionCard color={COLORS.gold} title="FIR Summary — Court Ready">
-                  <pre style={{ color: COLORS.textDim, fontSize: "0.78em", whiteSpace: "pre-wrap", fontFamily: "'IBM Plex Mono', monospace", lineHeight: "1.7", margin: 0 }}>{evidenceData.fir_summary}</pre>
-                </SectionCard>
-              </div>
-            )}
-            {!evidenceData && !evidenceLoading && (
-              <div style={{ color: COLORS.textMuted, textAlign: "center", marginTop: "80px" }}>
-                <div style={{ fontSize: "2.5em", marginBottom: "12px", opacity: 0.3 }}>◻</div>
-                <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: "0.82em" }}>Select an account and click EVIDENCE PACKAGE to generate court-ready output</div>
-              </div>
-            )}
-          </div>
+          <EvidenceTab
+            evidenceLoading={evidenceLoading}
+            evidenceData={evidenceData}
+            onBack={() => setActiveTab("ml")}
+          />
         )}
 
         {activeTab === "investigation" && <Investigation refreshKey={dataVersion} onOpenEvidence={(id) => { fetchEvidence(id); setActiveTab("evidence"); }} />}

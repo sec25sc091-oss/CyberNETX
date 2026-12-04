@@ -1,9 +1,10 @@
 import math
 import os
 from collections import defaultdict
+
+import pandas as pd
 from neo4j import GraphDatabase
 from neo4j.exceptions import DriverError, Neo4jError
-import pandas as pd
 
 URI = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
 AUTH = (os.environ.get("NEO4J_USER", "neo4j"), os.environ.get("NEO4J_PASSWORD", ""))

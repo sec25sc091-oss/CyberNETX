@@ -1,23 +1,30 @@
+import logging
 import os
 import time
+import uuid
 from collections import defaultdict, deque
-from fastapi import Depends, FastAPI, UploadFile, File, HTTPException
-from fastapi.responses import JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
-from graph import init_db, init_db as reload_graph
-from risk import calculate_risk
-from ml_pipeline import ml_pipeline
-from graph_intelligence import graph_intel
-from response_engine import response_engine, verify_evidence
-from real_validation import run_real_validation, run_nested_validation
-from geospatial import router as geospatial_router
-from scam_detection import router as scam_router
-from complaints import router as complaints_router, complaint_engine
-from investigation import router as investigation_router
-from timeline import router as timeline_router
-from report import router as report_router
+
 from baseline import baseline_deviation
+from complaints import complaint_engine
+from complaints import router as complaints_router
 from dataset_manager import dataset_manager
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+logger = logging.getLogger("tracenetx")
+from geospatial import router as geospatial_router
+from graph import init_db
+from graph import init_db as reload_graph
+from graph_intelligence import graph_intel
+from investigation import router as investigation_router
+from ml_pipeline import ml_pipeline
+from real_validation import run_nested_validation, run_real_validation
+from report import router as report_router
+from response_engine import response_engine, verify_evidence
+from risk import calculate_risk
+from scam_detection import router as scam_router
+from timeline import router as timeline_router
 
 app = FastAPI(
     title="TraceNetX v2.0",
@@ -66,13 +73,35 @@ async def add_security_and_rate_limit(request, call_next):
                 )
             bucket.append(now)
 
+    request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+    request.state.request_id = request_id
     response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Content-Security-Policy"] = "default-src 'self'"
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     return response
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_envelope(request: Request, exc: HTTPException):
+    req_id = getattr(request.state, "request_id", uuid.uuid4().hex[:12])
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": "http_error", "detail": exc.detail, "request_id": req_id},
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_envelope(request: Request, exc: Exception):
+    req_id = getattr(request.state, "request_id", uuid.uuid4().hex[:12])
+    logger.exception("Unhandled error [%s]: %s", req_id, type(exc).__name__)
+    return JSONResponse(
+        status_code=500,
+        content={"error": "internal_server_error", "detail": "An internal error occurred", "request_id": req_id},
+    )
 
 
 app.include_router(geospatial_router)
@@ -82,10 +111,14 @@ app.include_router(investigation_router)
 app.include_router(timeline_router)
 app.include_router(report_router)
 from scoring import router as scoring_router  # noqa: E402
+
 app.include_router(scoring_router)
 from soa_api import router as soa_router  # noqa: E402
+
 app.include_router(soa_router)
-from assistant_routes import router as assistant_router, require_api_key  # noqa: E402
+from assistant_routes import require_api_key
+from assistant_routes import router as assistant_router  # noqa: E402
+
 app.include_router(assistant_router)
 
 
@@ -111,7 +144,8 @@ def ml_model_info():
 @app.get("/benchmark")
 def benchmark_results():
     """Pre-computed TraceNetX vs threshold-rules benchmark (run `python3 benchmark.py` to regenerate)."""
-    import json, os
+    import json
+    import os
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "benchmark_results.json")
     if not os.path.exists(path):
         return {"status": "not_run", "message": "Run `python3 benchmark.py` in backend/ to generate benchmark_results.json"}
@@ -131,7 +165,7 @@ def upload_dataset(file: UploadFile = File(...), _key: str = Depends(require_api
     try:
         entry = dataset_manager.upload(file.filename, contents)
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from e
     dataset_manager.activate(entry["id"])
     _RESP_CACHE.clear()
     active_path = dataset_manager.get_active_path()
@@ -140,7 +174,7 @@ def upload_dataset(file: UploadFile = File(...), _key: str = Depends(require_api
     try:
         reload_graph(active_path)
     except Exception as e:      # noqa: BLE001  (Neo4j down: pandas-based views still work)
-        print(f"[TraceNetX] graph reload skipped: {type(e).__name__}")
+        logger.info("graph reload skipped: %s", type(e).__name__)
     return {
         "status": "uploaded",
         "dataset": entry,
@@ -157,14 +191,14 @@ def activate_dataset(dataset_id: str, _key: str = Depends(require_api_key)):
         entry = dataset_manager.activate(dataset_id)
         _RESP_CACHE.clear()
     except KeyError as e:
-        raise HTTPException(404, str(e))
+        raise HTTPException(404, str(e)) from e
     active_path = dataset_manager.get_active_path()
     df = dataset_manager.get_active_df()
     ml_pipeline.train(df)
     try:
         reload_graph(active_path)
     except Exception as e:      # noqa: BLE001  (Neo4j down: pandas-based views still work)
-        print(f"[TraceNetX] graph reload skipped: {type(e).__name__}")
+        logger.info("graph reload skipped: %s", type(e).__name__)
     return {"status": "activated", "dataset": entry}
 
 NEO4J_STATE = {"up": False, "error": None}
@@ -179,11 +213,10 @@ def startup():
         NEO4J_STATE.update(up=True, error=None)
     except Exception as e:      # noqa: BLE001
         NEO4J_STATE.update(up=False, error=type(e).__name__)
-        print(f"[TraceNetX v2.0] WARNING: Neo4j unavailable ({type(e).__name__}). Graph views are disabled; "
-              "everything else works. Start it with: docker start neo4j")
+        logger.warning("Neo4j unavailable (%s). Using in-memory fallback.", type(e).__name__)
     df = dataset_manager.get_active_df()
     ml_pipeline.train(df)
-    print("[TraceNetX v2.0] Online." + ("" if NEO4J_STATE["up"] else " (degraded: no Neo4j)"))
+    logger.info("TraceNetX v2.0 Online (%s)", "neo4j" if NEO4J_STATE["up"] else "degraded: no Neo4j")
 
 
 def _neo4j_down(request, exc):
@@ -195,6 +228,7 @@ def _neo4j_down(request, exc):
 
 
 from neo4j.exceptions import AuthError, ServiceUnavailable, SessionExpired  # noqa: E402
+
 for _exc in (ServiceUnavailable, SessionExpired, AuthError):
     app.add_exception_handler(_exc, _neo4j_down)
 
@@ -606,7 +640,10 @@ def get_response(risk_score: float):
 
 # ── V2.0 LSTM TEMPORAL ENDPOINTS ────────────────────────────────────
 
-from lstm_temporal import lstm_detector  # TemporalPatternEngine instance — rule-based, not a trained LSTM
+from lstm_temporal import (
+    lstm_detector,  # TemporalPatternEngine instance — rule-based, not a trained LSTM
+)
+
 
 @app.get("/temporal/analyze")
 def temporal_analyze_all():
@@ -773,7 +810,9 @@ def export_csv():
 
     flagged.sort(key=lambda x: x["risk_score"], reverse=True)
 
-    import io, csv as csv_module
+    import csv as csv_module
+    import io
+
     from fastapi.responses import StreamingResponse
 
     buffer = io.StringIO()

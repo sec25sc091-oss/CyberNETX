@@ -1,6 +1,7 @@
-import httpx
 import base64
 import os
+
+import httpx
 from dotenv import load_dotenv
 
 load_dotenv()

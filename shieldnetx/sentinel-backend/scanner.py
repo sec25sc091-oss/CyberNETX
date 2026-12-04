@@ -1,4 +1,5 @@
 import re
+
 from dotenv import load_dotenv
 from virustotal import scan_url as vt_scan
 
@@ -47,8 +48,9 @@ def analyze_url(url: str, message: str) -> dict:
 
 class ThreatScanner:
     async def full_scan(self, url: str, message: str, ip: str, sandbox_result: dict) -> dict:
-        from database import Database
         import hashlib
+
+        from database import Database
 
         db = Database()
         await db.init()
