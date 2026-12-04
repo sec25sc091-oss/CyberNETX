@@ -93,10 +93,11 @@ def test_incident_report_renders_and_escapes(client):
     assert client.get("/report/incident/INC-999").status_code == 404
 
 
-def test_model_is_trained_on_simulated_data_not_upload(client):
+def test_model_info_reports_trained_ensemble(client):
     info = client.get("/ml/model-info").json()
-    assert "simulated" in info["source"] and info["mules"] > 100
-
+    assert info["trained"] is True and info["n_features"] > 0
+    assert {"XGBoost", "LightGBM", "Random Forest", "Isolation Forest"} <= set(info["models"])
+    assert info["dataset"].endswith(".csv")
 
 def test_coordinators_are_never_labelled_victims(client):
     rows = client.get("/ml/analyze").json()["results"]
