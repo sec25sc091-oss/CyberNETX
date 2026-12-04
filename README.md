@@ -142,7 +142,7 @@ Multi-rail transaction normalization spans **payment gateways, wallets, banking 
 | **Fake Merchants** | Shell/fake merchant role classification & scam-pattern detection | `tracenetx/backend/roles.py`, `scam_detection.py` (`POST /scam/analyze`) |
 | **Money Laundering** | Bounded 1–4 hop temporal chain tracing ($\Delta t \le 60\text{ min}$, $\pm 15\%$ skim band) | `tracenetx/backend/trail.py`, `graph_intelligence.py` (`GET /intelligence/reverse-chain/{id}`) |
 | **Dynamic Context-Aware Assistant** | Contextual risk evaluation returning `ALLOW`/`VERIFY`/`HOLD`, TreeSHAP rationale, and next action | `tracenetx/backend/assistant_routes.py` (`POST /api/v1/assistant/analyze`) |
-| **Low-Latency Per-Transaction Scoring** | $<50\text{ ms}$ p99 in-memory/Redis lookup + pre-loaded calibrated ensemble + YAML rules | `tracenetx/backend/scoring.py` (`POST /api/score`, measured `11.71 ms` avg) |
+| **Low-Latency Per-Transaction Scoring** | $<50\text{ ms}$ p99 in-memory/Redis lookup + pre-loaded calibrated ensemble | `tracenetx/backend/scoring.py` (`POST /api/score`, measured `5.44 ms` avg / `8.80 ms` p99) |
 | **Pre-Click Phishing & APK Prevention** | 6-signal URL scoring, Ghost Sandbox (Playwright + SSRF guard), APK analysis, guardian alerts | `shieldnetx/sentinel-backend/main.py` (`POST /scan`) |
 | **Threat-Intel Bridge & Herd Immunity** | Payee seeding from ShieldNetX into TraceNetX watchlist & graph | `tracenetx/backend/assistant_routes.py` (`POST /api/investigate`) |
 | **Connected Transaction Graph Analysis** | Directed account/transfer graph with Neo4j + automatic in-memory NetworkX/pandas fallback | `tracenetx/backend/graph.py`, `graph_intelligence.py` (`GET /graph`, `GET /path`) |
@@ -157,7 +157,7 @@ Multi-rail transaction normalization spans **payment gateways, wallets, banking 
 | Suggested Stack Component | CyberNetX v2 Implementation & Design Choice |
 | :--- | :--- |
 | **Real-Time Anomaly Detection** | Isolation Forest + temporal sequence analyzer (`ml_pipeline.py`, `lstm_temporal.py`) |
-| **Risk Scoring Engine** | Calibrated XGBoost/LightGBM + YAML rules + 3-tier `ALLOW`/`VERIFY`/`HOLD` policy (`scoring.py`, `assistant_routes.py`, measured `11.71 ms` avg) |
+| **Risk Scoring Engine** | Calibrated XGBoost/LightGBM + behavioral/graph fusion + 3-tier `ALLOW`/`VERIFY`/`HOLD` policy (`scoring.py`, `assistant_routes.py`, measured `5.44 ms` avg / `8.80 ms` p99) |
 | **Graph Neural Networks / Graph Intelligence** | Bounded 1–4 hop temporal graph + Gated Louvain + FRAUDAR hub damping + graph-feature fusion (explicitly chosen in v2 for `<50 ms` CPU SLA & exact TreeSHAP auditability on 9,082 accounts; pluggable Multi-PNA/FraudGT GNN path documented for v3 `>1,000 TPS`) |
 
 ---
@@ -271,11 +271,11 @@ pytest -v
 ruff check tracenetx/backend shieldnetx/sentinel-backend
 ```
 
-Test coverage includes:
-* **API Contracts:** `/health`, `POST /api/score`, `POST /api/investigate`, `POST /api/v1/assistant/analyze`, `POST /api/v1/feedback`.
-* **Policy & Latency:** Verifies $<50\text{ ms}$ Hot-Path scoring and the $\ge 2$ signal-family corroboration rule for `HOLD` vs. `VERIFY`.
-* **Bounded Graph & Offline Fallback:** Verifies 1–4 hop temporal bounds ($\Delta t \le 60\text{ min}$, $\pm 15\%$ band, degree cap $\le 30$) and NetworkX fallback when Neo4j is stopped.
-* **Security & Evidence Verifier:** Verifies unauthorized rejection on protected endpoints, SSRF IP blocking in `sandbox.py`, and 100% detection of tampered citations in `response_engine.py`.
+Test coverage includes **60 backend `pytest` tests (`80%` coverage)**, **2 `shieldnetx/sentinel-backend` tests**, **2 frontend Jest/RTL + `App.a11y.test.js` suites**, **`0` `ruff` errors**, **`0` `bandit` Medium/High issues**, and clean **`CI=true npm run build`**:
+* **API Contracts:** `/health`, `POST /api/score` (`5.44 ms` avg / `8.80 ms` p99), `GET /alerts` (`4.23 ms` avg / `7.95 ms` p99), `POST /api/investigate`, `POST /api/v1/assistant/analyze`, `POST /api/v1/feedback`.
+* **Policy & Latency:** Verifies $<50\text{ ms}$ Hot-Path scoring, live `POST /api/v1/feedback` adaptation, and the $\ge 2$ signal-family corroboration rule for `HOLD` vs. `VERIFY`.
+* **Bounded Graph & Offline Fallback:** Verifies 1–4 hop temporal bounds ($\Delta t \le 60\text{ min}$, $\pm 15\%$ band, degree cap $\le 30$), FRAUDAR hub damping, and NetworkX fallback when Neo4j is stopped.
+* **Security & Evidence Verifier:** Verifies fail-closed `X-API-Key` auth (`401`), `429` rate limiting, `5 MB` upload guards, IPv4/IPv6 SSRF IP blocking in `sandbox.py` & `malware-sandbox`, and 100% detection of tampered citations in `response_engine.py`.
 
 ---
 
