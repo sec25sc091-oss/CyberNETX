@@ -54,7 +54,7 @@ def calculate_risk(account_id: str):
                 flags.append(f"All {len(outgoing)} transfers within {int(span)} mins — rapid burst")
             elif span <= 120:
                 score += 15
-                flags.append(f"Rapid transfers within 2-hour window")
+                flags.append("Rapid transfers within 2-hour window")
         except:
             pass
 

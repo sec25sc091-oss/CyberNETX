@@ -1,5 +1,4 @@
 import pandas as pd
-import numpy as np
 import warnings
 warnings.filterwarnings('ignore')
 
@@ -167,7 +166,6 @@ class TemporalPatternEngine:
         amounts = outgoing['amount'].tolist()
 
         # Check: large incoming split into many small outgoing below threshold
-        avg_amount = sum(amounts) / len(amounts)
         threshold = 50000  # ₹50K reporting threshold
 
         small_txns = [a for a in amounts if a < threshold]

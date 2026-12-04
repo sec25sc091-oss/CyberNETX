@@ -1,5 +1,4 @@
 import pandas as pd
-import numpy as np
 from sklearn.ensemble import RandomForestClassifier, IsolationForest
 from sklearn.preprocessing import MinMaxScaler
 from sklearn.model_selection import train_test_split
@@ -27,14 +26,6 @@ class TraceNetXMLPipeline:
         self.is_trained = False
 
     def engineer_features(self, df):
-        features = {}
-
-        # Transaction velocity
-        sender_counts = df.groupby('sender_id').size()
-        receiver_counts = df.groupby('receiver_id').size()
-        sender_amounts = df.groupby('sender_id')['amount'].sum()
-        receiver_amounts = df.groupby('receiver_id')['amount'].sum()
-
         accounts = set(df['sender_id']).union(set(df['receiver_id']))
 
         rows = []

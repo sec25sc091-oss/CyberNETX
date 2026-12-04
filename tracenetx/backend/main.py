@@ -1,7 +1,7 @@
 import os
-from fastapi import FastAPI, BackgroundTasks, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from graph import init_db, get_graph_data, get_account_details, init_db as reload_graph
+from graph import init_db, init_db as reload_graph
 from risk import calculate_risk
 from ml_pipeline import ml_pipeline
 from graph_intelligence import graph_intel

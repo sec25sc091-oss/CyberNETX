@@ -127,7 +127,6 @@ def _edges(hid, cp, dr, cr, ts, narr, n):
     hid, cp = hid.reset_index(drop=True), cp.reset_index(drop=True)
     dr, cr = dr.reset_index(drop=True), cr.reset_index(drop=True)
     ts, narr = ts.reset_index(drop=True), pd.Series(narr).reset_index(drop=True)
-    rows = []
     out = dr > 0
     inn = cr > 0
     a = pd.DataFrame({"sender_id": hid[out], "receiver_id": cp[out], "amount": dr[out],
