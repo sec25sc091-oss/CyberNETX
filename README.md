@@ -3,6 +3,7 @@
 > A behavioral anomaly engine that analyzes connected transaction graphs to expose and stop coordinated financial fraud.
 
 **Live demo:** https://tracenetx-ten.vercel.app/
+**Solution doc:** [docs/SOLUTION.md](docs/SOLUTION.md)
 **Submission code:** [`tracenetx/`](tracenetx/) (FastAPI + Neo4j + React/D3). [`shieldnetx/`](shieldnetx/) is a separate companion module (phishing/APK defence) and is not part of this problem statement.
 
 ## Problem Statement
