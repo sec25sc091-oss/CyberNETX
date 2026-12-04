@@ -19,7 +19,7 @@ from the first-hop mule an NCRP complaint names, to the collector no victim ever
 
 ```bash
 # 1. graph database (optional — the app degrades gracefully without it)
-docker run -d --name neo4j -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/password123 neo4j:latest   # first time
+docker run -d --name neo4j -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/$NEO4J_PASSWORD neo4j:latest   # first time
 docker start neo4j                                                                                  # afterwards (wait ~20 s)
 
 # 2. backend

@@ -3,7 +3,7 @@ from neo4j import GraphDatabase
 import pandas as pd
 
 URI = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
-AUTH = (os.environ.get("NEO4J_USER", "neo4j"), os.environ.get("NEO4J_PASSWORD", "password123"))
+AUTH = (os.environ.get("NEO4J_USER", "neo4j"), os.environ.get("NEO4J_PASSWORD", ""))
 driver = GraphDatabase.driver(URI, auth=AUTH)
 
 def init_db(csv_path="transactions.csv"):

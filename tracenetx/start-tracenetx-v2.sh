@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$ROOT/.env" ] && set -a && . "$ROOT/.env" && set +a
+: "${NEO4J_PASSWORD:?Set NEO4J_PASSWORD (copy .env.example to .env)}"
 # TraceNetX one-command launcher: Neo4j -> backend -> frontend -> open browser
 
 # 1. Neo4j: start existing container or create it
@@ -6,7 +9,7 @@ if ! docker ps -a --format '{{.Names}}' | grep -qx neo4j; then
   echo "[0] Creating Neo4j container..."
   docker run -d --name neo4j --restart unless-stopped \
     -p 7474:7474 -p 7687:7687 \
-    -e NEO4J_AUTH=neo4j/password123 \
+    -e NEO4J_AUTH=neo4j/${NEO4J_PASSWORD} \
     -v neo4j_data:/data neo4j:5 >/dev/null
 else
   docker start neo4j >/dev/null 2>&1
@@ -15,7 +18,7 @@ fi
 # 2. Wait until Neo4j really answers queries (not just the port)
 echo "[0] Waiting for Neo4j to be ready..."
 for i in $(seq 1 60); do
-  docker exec neo4j cypher-shell -u neo4j -p password123 "RETURN 1" >/dev/null 2>&1 \
+  docker exec neo4j cypher-shell -u neo4j -p "$NEO4J_PASSWORD" "RETURN 1" >/dev/null 2>&1 \
     && { echo "    Neo4j ready"; break; }
   sleep 2
 done
