@@ -30,7 +30,7 @@ class ApkOpenInterceptorActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "ApkOpenInterceptor"
-        private const val BACKEND_BASE_URL = "http://10.59.175.87:8010"
+        private const val BACKEND_BASE_URL = "http://10.0.2.2:8010"
         private const val POLL_INTERVAL_MS = 2000L
         private const val POLL_TIMEOUT_MS = 120_000L
     }

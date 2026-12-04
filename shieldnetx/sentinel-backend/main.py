@@ -1,3 +1,7 @@
+import os
+import json
+import urllib.request
+from urllib.parse import urlparse
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -13,7 +17,7 @@ app = FastAPI(title="ShieldNetX API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:3002").split(","),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -84,17 +88,40 @@ async def scan(req: ScanRequest, request: Request):
         score=result["threat_score"]
     )
 
-    # Step 5: Guardian Alert if critical
+    # Step 5: Guardian Alert & TraceNetX Threat-Intel Bridge if critical
     alert_sent = False
     threshold = 70
-    if result["threat_score"] >= threshold and req.guardian_number:
-        threat_type = result["signals"]["ai_analysis"].get("threat_type", "Unknown")
-        alert_sent = guardian.send_alert(
-            guardian_number=req.guardian_number,
-            threat_score=result["threat_score"],
-            url=req.url,
-            threat_type=threat_type
-        )
+    if result["threat_score"] >= threshold:
+        tracenetx_url = os.environ.get("TRACENETX_URL", "").rstrip("/")
+        if tracenetx_url:
+            try:
+                domain = urlparse(req.url).hostname or req.url
+                payload = json.dumps({
+                    "source": "shieldnetx_sentinel",
+                    "threat_score": result["threat_score"],
+                    "indicator_type": "domain",
+                    "indicator_value": domain,
+                    "domain": domain,
+                    "ip": ip,
+                }).encode("utf-8")
+                api_key = os.environ.get("API_KEY") or os.environ.get("TRACENETX_API_KEY") or "dev-tracenetx-key"
+                bridge_req = urllib.request.Request(
+                    f"{tracenetx_url}/api/investigate",
+                    data=payload,
+                    headers={"Content-Type": "application/json", "X-API-Key": api_key},
+                    method="POST",
+                )
+                urllib.request.urlopen(bridge_req, timeout=2)
+            except Exception:
+                pass
+        if req.guardian_number:
+            threat_type = result["signals"]["ai_analysis"].get("threat_type", "Unknown")
+            alert_sent = guardian.send_alert(
+                guardian_number=req.guardian_number,
+                threat_score=result["threat_score"],
+                url=req.url,
+                threat_type=threat_type
+            )
 
     return {
         "url": req.url,

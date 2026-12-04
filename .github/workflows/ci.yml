@@ -8,5 +8,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
-      - run: pip install -r requirements.txt pytest pytest-cov httpx
+      - run: pip install -r requirements.txt pytest pytest-cov httpx ruff
+      - run: ruff check --select E9,F .
       - run: pytest -q --cov=. --cov-report=term-missing

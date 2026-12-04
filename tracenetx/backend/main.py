@@ -5,7 +5,7 @@ from graph import init_db, init_db as reload_graph
 from risk import calculate_risk
 from ml_pipeline import ml_pipeline
 from graph_intelligence import graph_intel
-from response_engine import response_engine
+from response_engine import response_engine, verify_evidence
 from real_validation import run_real_validation, run_nested_validation
 from geospatial import router as geospatial_router
 from scam_detection import router as scam_router
@@ -553,6 +553,8 @@ def generate_evidence(account_id: str):
     package = response_engine.generate_evidence_package(account_id, account_result, graph_report)
     package["complaint_correlation"] = complaint_engine.account_view(account_id)
     package["baseline_deviation"] = baseline_deviation(df).get(account_id)
+    ledger_accounts = set(df["sender_id"]) | set(df["receiver_id"])
+    package["verification"] = verify_evidence(package, set(), ledger_accounts)
     return package
 
 @app.get("/response/{risk_score}")

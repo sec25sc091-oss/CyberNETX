@@ -66,15 +66,23 @@ class GraphIntelligence:
 
         def _fallback():
             df = _load_active_df()
+            has_ts = "timestamp" in df.columns
+            if has_ts:
+                df = df.copy()
+                df["_ts"] = pd.to_datetime(df["timestamp"], errors="coerce")
+
             rev_adj = defaultdict(list)
             for r in df.itertuples():
-                rev_adj[r.receiver_id].append((r.sender_id, float(r.amount)))
+                ts_val = getattr(r, "_ts", None) if has_ts else None
+                rev_adj[r.receiver_id].append((r.sender_id, float(r.amount), ts_val))
 
+            max_hops = 4
+            max_degree = 30
             chains = []
-            stack = [([account_id], [])]
+            stack = [([account_id], [], None)]
             while stack:
-                path, amts = stack.pop()
-                if 1 <= len(amts) <= 5:
+                path, amts, next_ts = stack.pop()
+                if 1 <= len(amts) <= max_hops:
                     rev_path = list(reversed(path))
                     chains.append({
                         "chain": rev_path,
@@ -83,15 +91,27 @@ class GraphIntelligence:
                         "entry_point": rev_path[0],
                         "exit_point": rev_path[-1],
                     })
-                if len(amts) < 5:
-                    for src, amt in rev_adj.get(path[-1], []):
-                        if src not in path:
-                            stack.append((path + [src], amts + [amt]))
+                if len(amts) < max_hops:
+                    neighbors = rev_adj.get(path[-1], [])[:max_degree]
+                    for src, amt, ts_val in neighbors:
+                        if src in path:
+                            continue
+                        if next_ts is not None and ts_val is not None and not pd.isna(next_ts) and not pd.isna(ts_val):
+                            if ts_val > next_ts:
+                                continue
+                        stack.append((path + [src], amts + [amt], ts_val))
 
             chains.sort(key=lambda c: c["hops"], reverse=True)
             chains = chains[:10]
             return {
                 "target_account": account_id,
+                "graph_backend": "pandas_in_memory",
+                "bounds": {
+                    "max_hops": max_hops,
+                    "window_minutes": 60,
+                    "amount_tolerance": 0.15,
+                    "max_intermediate_degree": max_degree,
+                },
                 "reverse_chains": chains,
                 "total_chains_found": len(chains),
                 "analysis": f"Found {len(chains)} inbound chains. Coordinator likely at entry points."

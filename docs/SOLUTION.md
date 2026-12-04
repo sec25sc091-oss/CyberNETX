@@ -83,7 +83,7 @@ flowchart LR
   6. **APK Analyzer (`:8010`):** Static manifest/permission analysis backed by Gemini -> Ollama -> deterministic rule fallback
 * **Bridge (`POST /api/investigate`):** When `threat_score >= 70`, Sentinel dispatches an opt-in guardian alert (`guardian.py`) and fires a non-blocking `POST /api/investigate` (2-second timeout) carrying extracted payee indicators (`payee_upi`, `account_id`, `phone`, `domain`, `ip`) to `TraceNetX`.
 
-### 3.2 Synchronous Hot Path (`tracenetx/backend/hot_path.py`)
+### 3.2 Synchronous Hot Path (`tracenetx/backend/scoring.py`)
 Designed to stay strictly under **$50\text{ ms}$ p99** on CPU:
 1. **Single Pipelined Lookup:** Fetches sender rolling baselines (mean/std amount, 1h velocity, pass-through ratio), 1–2-hop entity counters, `ShieldNetX` watchlist flags, and Cold-Path `ring_risk_score` in one Redis pipeline (transparently falling back to an in-memory store if Redis is unavailable).
 2. **Cold-Start Safeguard:** Accounts with fewer than 5 historical transactions fall back to cohort medians rather than producing artificial Z-score spikes.

@@ -125,8 +125,8 @@ flowchart LR
 | **Malware Sandbox Proxy** | `shieldnetx/malware-sandbox/` | `8005` | Python / FastAPI | Isolated URL/payload verdict proxy |
 | **APK Analyzer** | `shieldnetx/apk-analysis/backend/` | `8010` | Python / FastAPI | Gemini → Ollama → deterministic rule fallback |
 | **Investigator Workbench UI** | `tracenetx/frontend/tracenetx-ui/` | `3002` | React + Spider Map + Recharts | WCAG 2.1 AA landmarks & text fallback |
-| **Redis** *(Optional)* | `docker-compose.yml` | `6379` | Redis 7 | Automatic in-memory fallback |
-| **Neo4j** *(Optional)* | `docker-compose.yml` | `7687` | Neo4j Community | Automatic in-memory `NetworkX` fallback |
+| **Redis** *(Optional)* | Optional external cache (`REDIS_URL`) | `6379` | Redis 7 | Automatic in-memory fallback |
+| **Neo4j** *(Optional)* | Optional graph DB (`NEO4J_URI`) | `7687` | Neo4j Community | Automatic in-memory pandas fallback |
 
 ---
 
@@ -185,7 +185,7 @@ CyberNetX_Commit/
 ├── tracenetx/
 │   ├── backend/                          # (:8001) Hot Path, Cold Path, ML, Graph & Evidence Verifier
 │   │   ├── main.py                       # FastAPI app & route definitions
-│   │   ├── hot_path.py                   # <50 ms Redis-backed scorer & 3-tier policy engine
+│   │   ├── scoring.py                    # <50 ms in-memory scorer & 3-tier ALLOW/VERIFY/HOLD policy
 │   │   ├── ml_pipeline.py                # Pre-loaded XGBoost/LightGBM/IsoForest + exact TreeSHAP
 │   │   ├── graph.py                      # Neo4j driver with automatic NetworkX DiGraph fallback
 │   │   ├── graph_intelligence.py         # Bounded 1–4 hop temporal tracer & Gated Louvain
@@ -195,7 +195,7 @@ CyberNetX_Commit/
 │   │   ├── requirements.txt              # Pinned Python dependencies
 │   │   └── tests/                        # Automated pytest suite (API, graph, security, verifier)
 │   └── frontend/tracenetx-ui/            # (:3002) Accessible React Investigator Workbench
-└── mobile/sentinel-android/              # Android default link handler client
+└── shieldnetx/sentinel-android/          # Android default link handler client
 ```
 
 ---

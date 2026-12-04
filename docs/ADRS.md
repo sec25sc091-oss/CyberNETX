@@ -35,7 +35,7 @@ This document records the five primary architectural decisions governing **Cyber
 
 * **Status:** Accepted
 * **Context:** Requiring a live external Neo4j server and Redis cluster causes automated CI pipelines, lightweight local reviews, and demo environments to fail whenever container services are offline.
-* **Decision:** Design `tracenetx/backend/graph.py` to connect to Neo4j (`bolt://localhost:7687`) when configured and reachable, while transparently falling back to an in-memory `networkx.DiGraph` seeded from `transactions.csv` when Neo4j is unavailable. Apply the same automatic in-memory fallback pattern to Redis lookups in `hot_path.py`.
+* **Decision:** Design `tracenetx/backend/graph_intelligence.py` to connect to Neo4j (`bolt://localhost:7687`) when configured and reachable, while transparently falling back to an in-memory pandas/BFS engine seeded from `transactions.csv` when Neo4j is unavailable. Apply the same automatic in-memory fallback pattern in `scoring.py`.
 * **Consequences:**
   * *Positive:* 100% deterministic `pytest` execution in GitHub Actions CI with zero external infrastructure dependencies, and zero single-point-of-failure during live demos.
   * *Negative:* In-memory fallback state is ephemeral across process restarts (acceptable for sandbox/CI; Neo4j/PostgreSQL handle persistence in production).

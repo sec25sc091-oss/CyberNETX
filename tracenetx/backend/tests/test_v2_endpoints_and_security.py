@@ -197,3 +197,24 @@ def test_score_latency_under_50ms(client):
         assert r.status_code == 200
     avg_ms = ((time.perf_counter() - t0) / 50.0) * 1000.0
     assert avg_ms < 50.0, f"Average /api/score latency {avg_ms:.2f} ms >= 50 ms"
+
+
+def test_live_evidence_endpoint_includes_verification(client):
+    r = client.get("/evidence/DEALER1")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["verification"]["verified"] is True
+    assert body["verification"]["checked_citations"] > 0
+
+
+def test_shieldnetx_guardian_accepts_keyword_args():
+    guardian_path = os.path.join(REPO_ROOT, "shieldnetx", "sentinel-backend", "guardian.py")
+    spec = importlib.util.spec_from_file_location("sentinel_guardian", guardian_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.GuardianAlert().send_alert(
+        guardian_number="+919999999999",
+        threat_score=88,
+        url="https://example.com",
+        threat_type="phishing",
+    ) is True
