@@ -5,7 +5,7 @@
 [![Validation](https://img.shields.io/badge/BOI%20CyberShield-0.93%20AUPRC%20%7C%200.996%20ROC--AUC-success)](#7-validation-datasets--benchmarks)
 [![Accessibility](https://img.shields.io/badge/UI-WCAG%202.1%20AA-purple)](#9-security-privacy--accessibility)
 
-**Chosen Vertical:** FinTech & Cybersecurity — *PS-FIN-03: Intelligent Financial Fraud & Risk Detection Network*  
+**Chosen Vertical:** FinTech & Business Innovation — *PS-FIN-03: Build an Intelligent Financial Fraud & Risk Detection Network*  
 **Team:** Team OMEGA 404 (Shravan Khanal C, Kishore V, Dharnish)  
 **Core Loop:** **DETECT · TRACE · ACT**  
 **Live Demo UI:** [https://tracenetx-ten.vercel.app/](https://tracenetx-ten.vercel.app/)
@@ -29,7 +29,7 @@
 
 ## 1. Chosen Vertical & Problem Statement
 
-**Vertical:** FinTech & Cybersecurity — Real-Time Financial Fraud Defense & Investigation Assistant.
+**Vertical:** FinTech & Business Innovation — *PS-FIN-03: Build an Intelligent Financial Fraud & Risk Detection Network*.
 
 In India, digital payment and cyber-scam losses reached **₹19,813 crore across 21.77 lakh complaints in 2025** and **₹10,178 crore across 12.71 lakh complaints in Jan–Jun 2026** (~7,000 victims and ₹56 crore lost daily, per I4C/NCRP data), with only **~2%** of reported losses returned to victims.
 
@@ -132,22 +132,33 @@ flowchart LR
 
 ## 4. Requirement → Implementation Mapping
 
+Multi-rail transaction normalization spans **payment gateways, wallets, banking platforms, and merchants** (UPI, IMPS, NEFT, cards, and wallet rails).
+
 | Problem Statement Requirement | CyberNetX Implementation | Exact File / Endpoint |
 | :--- | :--- | :--- |
-| **Dynamic Context-Aware Assistant** | Contextual risk evaluation returning `ALLOW`/`VERIFY`/`HOLD`, TreeSHAP rationale, and next action | `tracenetx/backend/main.py` (`POST /api/v1/assistant/analyze`) |
-| **Low-Latency Per-Transaction Scoring** | $<50\text{ ms}$ p99 pipelined Redis lookup + pre-loaded calibrated ensemble + YAML rules | `tracenetx/backend/hot_path.py` (`POST /api/score`) |
-| **Pre-Click Phishing & APK Prevention** | 6-signal URL scoring, Ghost Sandbox (Playwright), Gemini/Ollama APK analysis, guardian alerts | `shieldnetx/sentinel-backend/main.py` (`POST /scan`) |
-| **Threat-Intel Bridge & Herd Immunity** | Async payee seeding from ShieldNetX into TraceNetX Redis watchlist & graph | `tracenetx/backend/main.py` (`POST /api/investigate`) |
-| **Connected Transaction Graph Analysis** | Directed account/transfer graph with Neo4j + automatic in-memory NetworkX fallback | `tracenetx/backend/graph.py` (`GET /graph`, `GET /path`) |
-| **Per-Account Behavioral Profiles** | Rolling baselines, amount Z-scores, 1h velocity, pass-through ratio, deviation scoring | `tracenetx/backend/baseline.py`, `features.py` (`GET /baseline/deviation`) |
-| **Unusual Temporal Patterns** | Isolation Forest anomaly scoring + temporal pattern engine | `tracenetx/backend/ml_pipeline.py`, `lstm_temporal.py` (`GET /temporal/analyze`) |
-| **Coordinated Multi-Account Activity** | Gated Louvain community detection, FRAUDAR hub damping, convergence & identity fusion | `tracenetx/backend/graph_intelligence.py` (`GET /intelligence/*`) |
-| **Suspicious Multi-Hop Chains** | Bounded 1–4 hop reverse-chain tracer ($\Delta t \le 60\text{ min}$, $\pm 15\%$ band, degree cap $\le 30$) | `tracenetx/backend/trail.py`, `graph_intelligence.py` (`GET /intelligence/reverse-chain/{id}`) |
-| **Fake Merchants & Laundering Typologies** | Shell company, hawala broker, crypto gateway, and mule-role detection | `tracenetx/backend/roles.py`, `scam_detection.py` (`POST /scam/analyze`) |
+| **Identity Theft** | Identity & entity-link fusion across shared device, IP, phone, and UPI attributes | `tracenetx/backend/graph_intelligence.py` (`GET /intelligence/identity-fusion`) |
+| **Account Takeovers (ATO)** | Per-account behavioral profile & sudden velocity/amount Z-score deviation | `tracenetx/backend/baseline.py`, `scoring.py` (`GET /baseline/deviation`, `POST /api/score`) |
+| **Coordinated Transactions** | Gated Louvain community detection & FRAUDAR hub damping across linked rings | `tracenetx/backend/graph_intelligence.py` (`GET /intelligence/community`, `GET /intelligence/coordination`) |
+| **Fake Merchants** | Shell/fake merchant role classification & scam-pattern detection | `tracenetx/backend/roles.py`, `scam_detection.py` (`POST /scam/analyze`) |
+| **Money Laundering** | Bounded 1–4 hop temporal chain tracing ($\Delta t \le 60\text{ min}$, $\pm 15\%$ skim band) | `tracenetx/backend/trail.py`, `graph_intelligence.py` (`GET /intelligence/reverse-chain/{id}`) |
+| **Dynamic Context-Aware Assistant** | Contextual risk evaluation returning `ALLOW`/`VERIFY`/`HOLD`, TreeSHAP rationale, and next action | `tracenetx/backend/assistant_routes.py` (`POST /api/v1/assistant/analyze`) |
+| **Low-Latency Per-Transaction Scoring** | $<50\text{ ms}$ p99 in-memory/Redis lookup + pre-loaded calibrated ensemble + YAML rules | `tracenetx/backend/scoring.py` (`POST /api/score`, measured `11.71 ms` avg) |
+| **Pre-Click Phishing & APK Prevention** | 6-signal URL scoring, Ghost Sandbox (Playwright + SSRF guard), APK analysis, guardian alerts | `shieldnetx/sentinel-backend/main.py` (`POST /scan`) |
+| **Threat-Intel Bridge & Herd Immunity** | Payee seeding from ShieldNetX into TraceNetX watchlist & graph | `tracenetx/backend/assistant_routes.py` (`POST /api/investigate`) |
+| **Connected Transaction Graph Analysis** | Directed account/transfer graph with Neo4j + automatic in-memory NetworkX/pandas fallback | `tracenetx/backend/graph.py`, `graph_intelligence.py` (`GET /graph`, `GET /path`) |
+| **Unusual Temporal Patterns** | Isolation Forest anomaly scoring + temporal sequence analyzer | `tracenetx/backend/ml_pipeline.py`, `lstm_temporal.py` (`GET /temporal/analyze`) |
 | **Explainable AI & Evidence Verification** | Exact TreeSHAP attributions + 100% ledger-checked STR/FIR evidence packages | `tracenetx/backend/graph_evidence.py`, `response_engine.py` (`GET /evidence/{id}`) |
-| **Alert Prioritization & Visualization** | Ranked ring/dealer queue, interactive Spider Map, city flow map | `tracenetx/frontend/tracenetx-ui/src/`, `GET /alerts`, `GET /investigation/priority` |
-| **Human-in-the-Loop Feedback & Adaptation** | Analyst `TRUE_FRAUD` / `FALSE_POSITIVE` disposition updating Redis live + dataset upload | `tracenetx/backend/main.py` (`POST /api/v1/feedback`, `POST /dataset/upload`) |
+| **Alert Prioritization & Visualization** | Ranked ring/dealer queue, interactive HTML5 Canvas Spider Map, city flow map | `tracenetx/frontend/tracenetx-ui/src/`, `GET /alerts`, `GET /investigation/priority` |
+| **Human-in-the-Loop Feedback & Adaptation** | Analyst `TRUE_FRAUD` / `FALSE_POSITIVE` disposition updating watchlist live + dataset upload | `tracenetx/backend/assistant_routes.py` (`POST /api/v1/feedback`, `POST /dataset/upload`) |
 | **False-Positive Minimization** | Multi-signal $\ge 2$ corroboration for `HOLD`, leak-free 5-fold CV, AUPRC validation | `tracenetx/backend/real_validation.py` (`GET /ml/real-data-validation`) |
+
+### Suggested Stack Alignment
+
+| Suggested Stack Component | CyberNetX v2 Implementation & Design Choice |
+| :--- | :--- |
+| **Real-Time Anomaly Detection** | Isolation Forest + temporal sequence analyzer (`ml_pipeline.py`, `lstm_temporal.py`) |
+| **Risk Scoring Engine** | Calibrated XGBoost/LightGBM + YAML rules + 3-tier `ALLOW`/`VERIFY`/`HOLD` policy (`scoring.py`, `assistant_routes.py`, measured `11.71 ms` avg) |
+| **Graph Neural Networks / Graph Intelligence** | Bounded 1–4 hop temporal graph + Gated Louvain + FRAUDAR hub damping + graph-feature fusion (explicitly chosen in v2 for `<50 ms` CPU SLA & exact TreeSHAP auditability on 9,082 accounts; pluggable Multi-PNA/FraudGT GNN path documented for v3 `>1,000 TPS`) |
 
 ---
 
