@@ -4,7 +4,7 @@
 
 **Track:** PS-FIN-03 | **Team OMEGA 404:** Shravan Khanal C, Kishore V, Dharnish
 
-> Fraud hides when transactions are checked one by one. CyberNetX scores each payment in real time, connects the accounts behind it, and shows investigators why.
+> Fraud hides when transactions are checked one by one. CyberNetX returns an Allow / Verify / Hold decision per payment through an API, connects the accounts behind it, and shows investigators why.
 
 ## 1. The problem
 

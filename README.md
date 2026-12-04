@@ -32,6 +32,7 @@ Bank of India CyberShield dataset: 9,082 accounts, 81 confirmed mules. Leak-free
 
 ## Run
 ```bash
+cp .env.example .env   # set NEO4J_PASSWORD
 cd tracenetx && ./start-tracenetx-v2.sh   # Neo4j + FastAPI :8001 + React :3002
 ```
 
