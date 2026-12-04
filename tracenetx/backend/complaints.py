@@ -281,9 +281,15 @@ router = APIRouter(prefix="/complaints", tags=["complaints"])
 
 
 @router.post("/upload")
-async def upload_complaints(file: UploadFile = File(...)):
+def upload_complaints(file: UploadFile = File(...)):
+    safe_name = os.path.basename(file.filename or "")
+    if not safe_name.lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Only CSV files are supported")
+    data = file.file.read(10 * 1024 * 1024 + 1)
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Uploaded file exceeds 10 MB limit")
     try:
-        info = complaint_engine.upload(file.filename, await file.read())
+        info = complaint_engine.upload(safe_name, data)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"status": "ok", "active": info}

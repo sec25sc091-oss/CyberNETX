@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import Depends, FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from graph import init_db, init_db as reload_graph
 from risk import calculate_risk
@@ -37,6 +37,7 @@ async def add_security_headers(request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Content-Security-Policy"] = "default-src 'self'"
     return response
 
 
@@ -50,7 +51,7 @@ from scoring import router as scoring_router  # noqa: E402
 app.include_router(scoring_router)
 from soa_api import router as soa_router  # noqa: E402
 app.include_router(soa_router)
-from assistant_routes import router as assistant_router  # noqa: E402
+from assistant_routes import router as assistant_router, require_api_key  # noqa: E402
 app.include_router(assistant_router)
 
 
@@ -58,7 +59,7 @@ app.include_router(assistant_router)
 def ml_model_info():
     """What the scoring model was trained on (transparency endpoint for judges)."""
     if not getattr(ml_pipeline, "is_trained", False):
-        ml_pipeline.train(pd.read_csv(dataset_manager.get_active_path()))
+        ml_pipeline.train(dataset_manager.get_active_df())
     fdf = getattr(ml_pipeline, "feature_df", None)
     feats = list(getattr(ml_pipeline, "feature_names", None) or [])
     return {
@@ -87,17 +88,19 @@ def benchmark_results():
 
 # DATASET UPLOAD ENDPOINTS
 @app.post("/dataset/upload")
-async def upload_dataset(file: UploadFile = File(...)):
-    if not file.filename.endswith(".csv"):
+def upload_dataset(file: UploadFile = File(...), _key: str = Depends(require_api_key)):
+    if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(400, "Only CSV files are supported")
-    contents = await file.read()
+    contents = file.file.read(10 * 1024 * 1024 + 1)
+    if len(contents) > 10 * 1024 * 1024:
+        raise HTTPException(413, "Uploaded file exceeds 10 MB limit")
     try:
         entry = dataset_manager.upload(file.filename, contents)
     except ValueError as e:
         raise HTTPException(400, str(e))
     dataset_manager.activate(entry["id"])
     active_path = dataset_manager.get_active_path()
-    df = pd.read_csv(active_path)
+    df = dataset_manager.get_active_df()
     ml_pipeline.train(df)
     try:
         reload_graph(active_path)
@@ -114,7 +117,7 @@ def list_datasets():
     return {"active": dataset_manager.get_active_id(), "datasets": dataset_manager.list_datasets()}
 
 @app.post("/dataset/activate/{dataset_id}")
-def activate_dataset(dataset_id: str):
+def activate_dataset(dataset_id: str, _key: str = Depends(require_api_key)):
     try:
         entry = dataset_manager.activate(dataset_id)
     except KeyError as e:
@@ -142,7 +145,7 @@ def startup():
         NEO4J_STATE.update(up=False, error=type(e).__name__)
         print(f"[TraceNetX v2.0] WARNING: Neo4j unavailable ({type(e).__name__}). Graph views are disabled; "
               "everything else works. Start it with: docker start neo4j")
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     ml_pipeline.train(df)
     print("[TraceNetX v2.0] Online." + ("" if NEO4J_STATE["up"] else " (degraded: no Neo4j)"))
 
@@ -216,7 +219,7 @@ def complaint_block(account_id: str) -> dict:
 @app.get("/account/{account_id}")
 def get_account(account_id: str):
     # Read from the active CSV (same source as the map), not Neo4j
-    tx = pd.read_csv(dataset_manager.get_active_path()).fillna("")
+    tx = dataset_manager.get_active_df().fillna("")
     cols = {"amount": "amount", "timestamp": "timestamp", "sender_ip": "ip", "sender_city": "city"}
     def rows(match_col, other_col, label):
         part = tx[tx[match_col] == account_id]
@@ -227,7 +230,7 @@ def get_account(account_id: str):
                "total_incoming": sum(r["amount"] for r in incoming),
                "total_outgoing": sum(r["amount"] for r in outgoing)}
     # Use ML score if available
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     ml_results = ml_pipeline.predict(df)
     ml_result = next((r for r in ml_results if r['account_id'] == account_id), None)
     if ml_result:
@@ -239,7 +242,7 @@ def get_account(account_id: str):
     else:
         risk = calculate_risk(account_id)
     # Add account's own IP
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     own_ip = None
     as_sender = df[df["sender_id"] == account_id]
     as_receiver = df[df["receiver_id"] == account_id]
@@ -253,7 +256,7 @@ def get_account(account_id: str):
 @app.get("/filter")
 def filter_graph(ip: str = None, phone: str = None, city: str = None, case_id: str = None):
     from ml_pipeline import ml_pipeline
-    df_full = pd.read_csv(dataset_manager.get_active_path())
+    df_full = dataset_manager.get_active_df()
     df = df_full
     if case_id:
         df = df[df["case_id"] == case_id]
@@ -307,7 +310,7 @@ def filter_graph(ip: str = None, phone: str = None, city: str = None, case_id: s
 
 @app.get("/path")
 def find_path(source: str, target: str):
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     graph = {}
     for _, row in df.iterrows():
         s, r = row["sender_id"], row["receiver_id"]
@@ -350,7 +353,7 @@ def find_path(source: str, target: str):
 
 @app.get("/dashboard")
 def get_dashboard():
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     accounts = set(df["sender_id"]).union(set(df["receiver_id"]))
     risk_data = []
     if ml_pipeline.is_trained:
@@ -424,7 +427,7 @@ def get_model_validation():
 @app.get("/ml/analyze")
 def ml_analyze_all():
     """Run full ML pipeline on all accounts — real ensemble output only, no overrides"""
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     results = ml_pipeline.predict(df)
     results.sort(key=lambda x: ({"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "CLEAR": 4, "SAFE": 4}.get(x['risk_level'], 5), -x['risk_score']))
     return {
@@ -441,7 +444,7 @@ def ml_analyze_all():
 @app.get("/ml/account/{account_id}")
 def ml_analyze_account(account_id: str):
     """Run ML analysis on specific account with SHAP explanation"""
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     results = ml_pipeline.predict(df)
     account_result = next((r for r in results if r['account_id'] == account_id), None)
     if not account_result:
@@ -458,7 +461,7 @@ def ml_analyze_account(account_id: str):
 @app.get("/alerts")
 def get_alerts():
     """Top highest-risk accounts, formatted for the live AlertSystem popup feed"""
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     results = ml_pipeline.predict(df)
     results.sort(key=lambda x: x['risk_score'], reverse=True)
     top_risk = [r for r in results if r['risk_level'] in ('CRITICAL', 'HIGH')][:4]
@@ -535,7 +538,7 @@ def identity_fusion():
 @app.get("/evidence/{account_id}")
 def generate_evidence(account_id: str):
     """Generate court-ready evidence package for ED/CBI"""
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     ml_results = ml_pipeline.predict(df)
     account_result = next((r for r in ml_results if r['account_id'] == account_id), None)
     if not account_result:
@@ -569,7 +572,7 @@ from lstm_temporal import lstm_detector  # TemporalPatternEngine instance — ru
 @app.get("/temporal/analyze")
 def temporal_analyze_all():
     """Run LSTM temporal pattern detection on all accounts"""
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     results = lstm_detector.analyze_all_accounts(df)
 
     from roles import assign_roles, is_structured
@@ -588,7 +591,7 @@ def temporal_analyze_all():
 @app.get("/temporal/account/{account_id}")
 def temporal_analyze_account(account_id: str):
     """Run temporal analysis on specific account"""
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     result = lstm_detector.analyze_account_timeline(account_id, df)
     if not result:
         return {"error": f"No temporal data found for {account_id}"}
@@ -597,7 +600,7 @@ def temporal_analyze_account(account_id: str):
 @app.get("/city/flows")
 def get_city_flows():
     """Get inter-city transaction flows with full account details"""
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     
     # Build city lookup from sender data
     sender_city = dict(zip(df["sender_id"], df["sender_city"]))
@@ -685,7 +688,7 @@ def export_csv():
       batch recruitment member) come from live Neo4j graph intelligence
     No account-name string matching anywhere in this endpoint.
     """
-    df = pd.read_csv(dataset_manager.get_active_path())
+    df = dataset_manager.get_active_df()
     ml_results = ml_pipeline.predict(df)
     ml_by_account = {r["account_id"]: r for r in ml_results}
 

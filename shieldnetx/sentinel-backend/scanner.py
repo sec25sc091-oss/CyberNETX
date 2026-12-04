@@ -1,5 +1,4 @@
 import re
-import os
 from dotenv import load_dotenv
 from virustotal import scan_url as vt_scan
 

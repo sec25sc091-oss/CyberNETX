@@ -138,7 +138,7 @@ function Detail({ id, fallback, verdict, onVerdict }) {
             background: verdict && verdict.disposition === k ? DISP[k].c : "transparent", color: verdict && verdict.disposition === k ? "#0A0E1A" : DISP[k].c,
             border: `1px solid ${DISP[k].c}`, borderRadius: 6, padding: "5px 12px", cursor: "pointer", fontFamily: MONO, fontWeight: 700 }}>{DISP[k].label}</button>
         ))}
-        <input value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => verdict && onVerdict(id, verdict.disposition, note)} placeholder="Reason / note (saved with the decision)"
+        <input aria-label="Reason or note for decision" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => verdict && onVerdict(id, verdict.disposition, note)} placeholder="Reason / note (saved with the decision)"
                style={{ flex: 1, minWidth: 200, background: "#0A0F1C", color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, padding: "6px 10px", fontFamily: MONO, fontSize: "1em" }} />
         {verdict && <button onClick={() => onVerdict(id, "OPEN", "")} style={{ background: "transparent", color: C.muted, border: "none", cursor: "pointer", fontFamily: MONO }}>reset</button>}
         {verdict && <span style={{ color: C.muted }}>{verdict.at}</span>}
@@ -299,7 +299,7 @@ export default function SoaRanking({ onStats }) {
       )}
 
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "0 0 10px", fontFamily: MONO, fontSize: "0.72em" }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search holder or signal…"
+        <input aria-label="Search holder or signal" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search holder or signal…"
                style={{ background: C.card, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, padding: "7px 10px", fontFamily: MONO, width: 240 }} />
         {["ALL", "OPEN", "ESCALATE", "MONITOR", "CLEARED"].map((k) => (
           <button key={k} onClick={() => setFv(k)} style={{ background: fv === k ? "#C9A84C22" : "transparent", color: fv === k ? C.gold : C.muted,
@@ -316,8 +316,8 @@ export default function SoaRanking({ onStats }) {
 
       {shown.map((h) => (
         <div key={h.holder} style={{ background: C.card, border: `1px solid ${open === h.holder ? C.gold : C.border}`, borderRadius: 8, marginBottom: 8, overflow: "hidden" }}>
-          <div onClick={() => setOpen(open === h.holder ? null : h.holder)}
-               style={{ display: "grid", gridTemplateColumns: "34px 110px 1fr 110px 110px 70px", gap: 12, alignItems: "center", padding: "10px 14px", cursor: "pointer", fontFamily: MONO, fontSize: "0.75em" }}>
+          <button type="button" aria-expanded={open === h.holder} onClick={() => setOpen(open === h.holder ? null : h.holder)}
+               style={{ width: "100%", textAlign: "left", background: "transparent", border: "none", display: "grid", gridTemplateColumns: "34px 110px 1fr 110px 110px 70px", gap: 12, alignItems: "center", padding: "10px 14px", cursor: "pointer", fontFamily: MONO, fontSize: "0.75em" }}>
             <span style={{ color: C.muted }}>#{h.rank}</span>
             <span style={{ color: C.text, fontWeight: 700 }}>{h.holder}</span>
             <span>
@@ -332,7 +332,7 @@ export default function SoaRanking({ onStats }) {
             <span style={{ color: C.dim }}>in {short(h.total_in)}</span>
             <span style={{ color: C.dim }}>out {short(h.total_out)}</span>
             <span style={{ textAlign: "right" }}><Chip d={verdicts[h.holder]} /></span>
-          </div>
+          </button>
           {open === h.holder && <Detail id={h.holder} fallback={h.contributions} verdict={verdicts[h.holder]} onVerdict={setVerdict} />}
         </div>
       ))}

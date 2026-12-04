@@ -112,9 +112,13 @@ function Dataset({ onViewMLAnalysis, onDatasetActivated }) {
 
       {/* Upload dropzone */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Click or drop a CSV file to upload dataset"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => { e.preventDefault(); handleFileSelect(e.dataTransfer.files[0]); }}
         onClick={() => fileInputRef.current?.click()}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click(); } }}
         style={{
           background: COLORS.navyCard,
           border: `1px dashed ${COLORS.gold}66`,
@@ -126,6 +130,7 @@ function Dataset({ onViewMLAnalysis, onDatasetActivated }) {
         }}
       >
         <input
+          aria-label="Select CSV dataset file"
           ref={fileInputRef}
           type="file"
           accept=".csv"

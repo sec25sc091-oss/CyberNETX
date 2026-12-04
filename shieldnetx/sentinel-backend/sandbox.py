@@ -1,4 +1,3 @@
-import asyncio
 import base64
 import ipaddress
 import re

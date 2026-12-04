@@ -193,8 +193,9 @@ export default function HotspotMap({ hotspots: propHotspots }) {
           const color = SEVERITY_COLOR[h.severity] || "150,150,150";
           const isSelected = selected && selected.id === h.id;
           return (
-            <div key={h.id} onClick={() => setSelected(h)}
+            <button type="button" key={h.id} onClick={() => setSelected(h)}
               style={{
+                width: "100%", textAlign: "left",
                 background: isSelected ? "#1c2128" : "#161b22",
                 border: `1px solid ${isSelected ? `rgb(${color})` : "#21262d"}`,
                 borderRadius:8, padding:12, marginBottom:8, cursor:"pointer"
@@ -215,7 +216,7 @@ export default function HotspotMap({ hotspots: propHotspots }) {
                 color: h.trend==="rising" ? "#ff3b3b" : h.trend==="falling" ? "#3fb950" : "#8b949e"}}>
                 {h.trend==="rising" ? "▲ Rising" : h.trend==="falling" ? "▼ Falling" : "— Stable"}
               </div>
-            </div>
+            </button>
           );
         })}
 

@@ -16,7 +16,17 @@ router = APIRouter(tags=["v2-assistant-security"])
 
 _STATE_LOCK = threading.Lock()
 _WATCHLIST: dict[str, dict[str, Any]] = {}
+_CLEARED: set[str] = set()
 _DISPOSITIONS: list[dict[str, Any]] = []
+
+
+def get_account_override(account_id: str) -> Optional[dict[str, Any]]:
+    """Return live watchlist/feedback override for an account if present."""
+    with _STATE_LOCK:
+        if account_id in _CLEARED:
+            return {"cleared": True}
+        entry = _WATCHLIST.get(account_id)
+        return dict(entry) if entry else None
 
 
 def _expected_api_key() -> str:
@@ -154,6 +164,7 @@ def record_feedback(req: FeedbackRequest, _key: str = Depends(require_api_key)):
     with _STATE_LOCK:
         _DISPOSITIONS.append(record)
         if req.disposition == "TRUE_FRAUD":
+            _CLEARED.discard(req.account_id)
             _WATCHLIST[req.account_id] = {
                 "source": "investigator_feedback",
                 "threat_score": 95.0,
@@ -163,6 +174,7 @@ def record_feedback(req: FeedbackRequest, _key: str = Depends(require_api_key)):
             }
         elif req.disposition == "FALSE_POSITIVE":
             _WATCHLIST.pop(req.account_id, None)
+            _CLEARED.add(req.account_id)
     return {
         "status": "recorded",
         "account_id": req.account_id,

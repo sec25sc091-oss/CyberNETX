@@ -1,5 +1,4 @@
 import aiosqlite
-import hashlib
 from datetime import datetime, timedelta
 
 DB_PATH = "sentinel.db"

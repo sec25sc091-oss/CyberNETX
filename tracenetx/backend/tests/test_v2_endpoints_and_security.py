@@ -218,3 +218,67 @@ def test_shieldnetx_guardian_accepts_keyword_args():
         url="https://example.com",
         threat_type="phishing",
     ) is True
+
+
+def test_csp_header_present(client):
+    r = client.get("/health")
+    assert r.headers.get("content-security-policy") == "default-src 'self'"
+
+
+def test_feedback_updates_live_score_decision(client, monkeypatch):
+    monkeypatch.setenv("API_KEY", "ci-secret")
+    acct = "FEEDBACK_LIVE_ACCT"
+    assert client.post("/api/score", json={"sender_id": "NEW_X", "receiver_id": acct, "amount": 500}).json()["decision"] == "Allow"
+
+    r_fraud = client.post(
+        "/api/v1/feedback",
+        headers={"X-API-Key": "ci-secret"},
+        json={"case_id": "CASE-LIVE", "account_id": acct, "disposition": "TRUE_FRAUD"},
+    )
+    assert r_fraud.status_code == 200
+    assert client.post("/api/score", json={"sender_id": "NEW_X", "receiver_id": acct, "amount": 500}).json()["decision"] == "Hold"
+
+    r_fp = client.post(
+        "/api/v1/feedback",
+        headers={"X-API-Key": "ci-secret"},
+        json={"case_id": "CASE-LIVE", "account_id": acct, "disposition": "FALSE_POSITIVE"},
+    )
+    assert r_fp.status_code == 200
+    assert client.post("/api/score", json={"sender_id": "NEW_X", "receiver_id": acct, "amount": 500}).json()["decision"] == "Allow"
+
+
+def test_upload_security_auth_and_extension(client, monkeypatch):
+    monkeypatch.setenv("API_KEY", "ci-secret")
+    assert client.post("/dataset/upload", files={"file": ("x.csv", b"a,b\n1,2\n", "text/csv")}).status_code == 401
+    r_bad_ext = client.post(
+        "/dataset/upload",
+        headers={"X-API-Key": "ci-secret"},
+        files={"file": ("evil.txt", b"hello", "text/plain")},
+    )
+    assert r_bad_ext.status_code == 400
+    assert client.post("/complaints/upload", files={"file": ("bad.txt", b"hello", "text/plain")}).status_code == 400
+
+
+def test_malware_sandbox_ssrf_guard():
+    ms_path = os.path.join(REPO_ROOT, "shieldnetx", "malware-sandbox", "backend", "main.py")
+    spec = importlib.util.spec_from_file_location("malware_sandbox_main", ms_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.is_safe_public_url("http://127.0.0.1:8001/health") is False
+    assert mod.is_safe_public_url("http://169.254.169.254/latest/meta-data/") is False
+    assert mod.is_safe_public_url("https://example.com/") is True
+
+
+def test_scam_detection_and_risk_modules(client):
+    r_scam = client.post("/scam/analyze", json={
+        "transcript": "This is CBI cyber crime. Your Aadhaar is linked to money laundering. Transfer money to safe account immediately for digital arrest clearance.",
+        "caller_number": "+919999999999",
+        "duration_minutes": 15,
+        "claimed_authority": "CBI",
+    })
+    assert r_scam.status_code == 200
+    assert r_scam.json()["risk_score"] > 0
+
+    import risk
+    res = risk.calculate_risk("DEALER1")
+    assert res["score"] >= 0

@@ -20,11 +20,11 @@ function PathFinder({ nodes }) {
   return (
     <div style={{ padding: 16 }}>
       <h3 style={{ color: "#58a6ff", fontSize: 14, marginBottom: 12 }}>🔍 Trace Money Path</h3>
-      <select value={source} onChange={e => setSource(e.target.value)} style={selectStyle}>
+      <select aria-label="Source account" value={source} onChange={e => setSource(e.target.value)} style={selectStyle}>
         <option value="">From Account...</option>
         {nodes.map(n => <option key={n.id} value={n.id}>{n.id}</option>)}
       </select>
-      <select value={target} onChange={e => setTarget(e.target.value)} style={{...selectStyle, marginTop: 8}}>
+      <select aria-label="Target account" value={target} onChange={e => setTarget(e.target.value)} style={{...selectStyle, marginTop: 8}}>
         <option value="">To Account...</option>
         {nodes.map(n => <option key={n.id} value={n.id}>{n.id}</option>)}
       </select>

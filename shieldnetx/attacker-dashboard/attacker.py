@@ -7,7 +7,7 @@ import os
 from datetime import datetime
 
 app = FastAPI()
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:3002").split(","), allow_methods=["*"], allow_headers=["*"])
 
 stolen_data = []
 CSV_FILE = "victims.csv"

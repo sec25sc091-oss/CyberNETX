@@ -21,7 +21,7 @@ app = FastAPI(title="ShieldNetX-APK Analysis API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:3002").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )

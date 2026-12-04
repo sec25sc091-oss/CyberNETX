@@ -87,23 +87,23 @@ export default function ScamShield() {
         </div>
 
         <div style={{ color: "#8b949e", fontSize: "0.7em", marginBottom: 4 }}>Call/message transcript</div>
-        <textarea value={transcript} onChange={e => setTranscript(e.target.value)}
+        <textarea aria-label="Call or message transcript" value={transcript} onChange={e => setTranscript(e.target.value)}
           placeholder="Paste or type the call transcript here..."
           style={{ width: "100%", height: 120, background: "#161b22", border: "1px solid #21262d",
             borderRadius: 6, color: "#e6edf3", padding: 10, fontSize: "0.75em", fontFamily: "monospace",
             resize: "vertical", marginBottom: 12 }} />
 
         <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-          <input value={callerNumber} onChange={e => setCallerNumber(e.target.value)}
+          <input aria-label="Caller phone number" value={callerNumber} onChange={e => setCallerNumber(e.target.value)}
             placeholder="Caller number"
             style={{ flex: 1, background: "#161b22", border: "1px solid #21262d", borderRadius: 6,
               color: "#e6edf3", padding: 8, fontSize: "0.72em", fontFamily: "monospace" }} />
-          <input value={duration} onChange={e => setDuration(e.target.value)}
+          <input aria-label="Call duration in minutes" value={duration} onChange={e => setDuration(e.target.value)}
             placeholder="Duration (min)"
             style={{ width: 110, background: "#161b22", border: "1px solid #21262d", borderRadius: 6,
               color: "#e6edf3", padding: 8, fontSize: "0.72em", fontFamily: "monospace" }} />
         </div>
-        <input value={claimedAuthority} onChange={e => setClaimedAuthority(e.target.value)}
+        <input aria-label="Claimed authority" value={claimedAuthority} onChange={e => setClaimedAuthority(e.target.value)}
           placeholder="Claimed authority (e.g. CBI, Customs)"
           style={{ width: "100%", background: "#161b22", border: "1px solid #21262d", borderRadius: 6,
             color: "#e6edf3", padding: 8, fontSize: "0.72em", fontFamily: "monospace", marginBottom: 14 }} />

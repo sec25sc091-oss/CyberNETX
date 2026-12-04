@@ -1,3 +1,4 @@
+import asyncio
 import os
 import json
 import urllib.request
@@ -111,7 +112,7 @@ async def scan(req: ScanRequest, request: Request):
                     headers={"Content-Type": "application/json", "X-API-Key": api_key},
                     method="POST",
                 )
-                urllib.request.urlopen(bridge_req, timeout=2)
+                await asyncio.to_thread(urllib.request.urlopen, bridge_req, timeout=2)
             except Exception:
                 pass
         if req.guardian_number:

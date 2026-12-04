@@ -452,13 +452,29 @@ function SpiderMap({ graphData, onNodeClick, organized = true }) {
   }, [graphData, organized]);
 
   return (
-    <canvas role="img" aria-label="Spider Map: force-directed graph of linked accounts, colour-coded by risk tier. The same accounts are listed with scores in the ML Analysis tab." ref={canvasRef} style={{
-      width:"100%", height:"100%",
-      background:"#0d1117",
-      borderRadius:"12px",
-      cursor:"crosshair",
-      display:"block",
-    }} />
+    <>
+      <canvas role="img" aria-label="Spider Map: force-directed graph of linked accounts, colour-coded by risk tier. The same accounts are listed with scores in the ML Analysis tab." ref={canvasRef} style={{
+        width:"100%", height:"100%",
+        background:"#0d1117",
+        borderRadius:"12px",
+        cursor:"crosshair",
+        display:"block",
+      }} />
+      <table className="sr-only" aria-label="Spider Map account risk summary">
+        <thead>
+          <tr><th scope="col">Account</th><th scope="col">Risk Level</th><th scope="col">Risk Score</th></tr>
+        </thead>
+        <tbody>
+          {(graphData?.nodes || []).slice(0, 25).map((n) => (
+            <tr key={n.id}>
+              <td>{n.id}</td>
+              <td>{n.risk?.level || "CLEAR"}</td>
+              <td>{n.risk?.score ?? 0}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 

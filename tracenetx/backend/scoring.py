@@ -63,10 +63,37 @@ def decide(sender, receiver, amount):
     return {"decision": decision, "risk_score": top, "driver": driver, "reasons": reasons}
 
 
+def _apply_override(account_id: str, rec):
+    try:
+        from assistant_routes import get_account_override
+        ov = get_account_override(account_id)
+    except Exception:
+        ov = None
+    if not ov:
+        return rec
+    if ov.get("cleared"):
+        return {
+            "account_id": account_id,
+            "risk_score": 5.0,
+            "risk_level": "CLEAR",
+            "flags": [],
+            "shap_explanation": "Cleared by investigator disposition (FALSE_POSITIVE)",
+        }
+    base = dict(rec) if rec else {"account_id": account_id, "risk_score": 0.0, "risk_level": "CLEAR", "flags": []}
+    base["risk_score"] = max(float(base.get("risk_score", 0.0)), float(ov.get("threat_score", 95.0)))
+    base["risk_level"] = "CRITICAL" if base["risk_score"] >= 85 else "HIGH"
+    flags = list(base.get("flags", []))
+    flags.append(f"Live override ({ov.get('source', 'feedback')})")
+    base["flags"] = flags
+    return base
+
+
 @router.post("/score")
 def score(txn: Txn):
     scores = _load_scores()
-    out = decide(scores.get(txn.sender_id), scores.get(txn.receiver_id), txn.amount)
+    sender_rec = _apply_override(txn.sender_id, scores.get(txn.sender_id))
+    receiver_rec = _apply_override(txn.receiver_id, scores.get(txn.receiver_id))
+    out = decide(sender_rec, receiver_rec, txn.amount)
     try:
         from response_engine import response_engine
         out["graduated_response"] = response_engine.get_graduated_response(out["risk_score"])
