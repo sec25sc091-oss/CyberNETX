@@ -2,20 +2,18 @@ import asyncio
 import hashlib
 import json
 import os
-import re
-import secrets
 import urllib.request
 from urllib.parse import urlparse
 
 import uvicorn
-from database import Database
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from database import Database
 from guardian import GuardianAlert
-from pydantic import BaseModel, Field
 from sandbox import GhostSandbox
 from scanner import ThreatScanner
-from virustotal import scan_url as vt_scan
 
 app = FastAPI(title="ShieldNetX API", version="1.0.0")
 
@@ -26,21 +24,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-class UrlRequest(BaseModel):
-    url: str = Field(min_length=1, max_length=2048, pattern=r"^https?://")
-
-
-class MessageRequest(BaseModel):
-    message: str = Field(default="", max_length=5000)
-
-
-def require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> None:
-    """Fail-closed, constant-time API key check."""
-    expected = os.environ.get("API_KEY") or os.environ.get("SENTINEL_API_KEY") or ""
-    if not expected or not x_api_key or not secrets.compare_digest(x_api_key, expected):
-        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
-
 
 db = Database()
 scanner = ThreatScanner()
@@ -53,10 +36,10 @@ async def startup():
     print("🛡️ ShieldNetX backend is running!")
 
 class ScanRequest(BaseModel):
-    url: str = Field(min_length=1, max_length=2048)
-    message: str | None = Field(default=None, max_length=5000)
-    user_ip: str | None = Field(default="unknown", max_length=64)
-    guardian_number: str | None = Field(default=None, pattern=r"^\+?\d{10,15}$")
+    url: str
+    message: str | None = None
+    user_ip: str | None = "unknown"
+    guardian_number: str | None = None
     unknown_sender: bool | None = False  # Signal 6 from Android app
 
 @app.get("/")
@@ -114,6 +97,8 @@ async def scan(req: ScanRequest, request: Request):
         tracenetx_url = os.environ.get("TRACENETX_URL", "").rstrip("/")
         if tracenetx_url:
             try:
+                import re
+
                 domain = urlparse(req.url).hostname or ""
                 text_blob = f"{req.url} {req.message or ''}"
                 upi_matches = re.findall(r"[a-zA-Z0-9._-]+@[a-zA-Z]+", text_blob)
@@ -156,6 +141,7 @@ async def scan(req: ScanRequest, request: Request):
             )
 
     return {
+        "status": sandbox_result.get("status", "ok"),
         "url": req.url,
         "threat_score": result["threat_score"],
         "threat_level": result["threat_level"],
@@ -167,22 +153,37 @@ async def scan(req: ScanRequest, request: Request):
         "tamil_explanation": result["signals"]["ai_analysis"].get("tamil_explanation", "")
     }
 
-@app.get("/recent-scans", dependencies=[Depends(require_api_key)])
-async def recent_scans():
+@app.get("/recent-scans")
+async def recent_scans(request: Request):
+    import secrets
+    expected = os.environ.get("API_KEY") or os.environ.get("SENTINEL_API_KEY") or ""
+    provided = request.headers.get("X-API-Key") or ""
+    if not expected or not provided or not secrets.compare_digest(provided, expected):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
     scans = await db.get_recent_scans(20)
     return {"scans": scans}
 
+if __name__ == "__main__":
+    uvicorn.run("main:app", host=os.environ.get("HOST", "127.0.0.1"), port=8000, reload=False)
+
+from virustotal import scan_url as vt_scan
 
 
 @app.post("/vt-scan")
-async def virustotal_scan(req: UrlRequest):
-    result = await vt_scan(req.url)
+async def virustotal_scan(request: Request):
+    body = await request.json()
+    url = body.get("url", "")
+    result = await vt_scan(url)
     return result
 
 @app.post("/scan-message")
-async def scan_message_only(req: MessageRequest):
-    message = req.message
-
+async def scan_message_only(request: Request):
+    body = await request.json()
+    message = body.get("message", "")
+    
+    import re
+    
     SCAM_PATTERNS = [
         (r'bescom|bsnl|sbi|hdfc|icici|jio|trai|uidai|aadhaar|irctc|npci', 'Bank/Govt Impersonation'),
         (r'prize|winner|won|lottery|reward|gift|lucky|congratulation', 'Prize/Lottery Scam'),
@@ -219,7 +220,3 @@ async def scan_message_only(req: MessageRequest):
         "has_phone": bool(re.search(r'[\d\s\-+]{10,}', message)),
         "recommendation": "Do NOT call any numbers or share any info!" if score > 50 else "Looks relatively safe"
     }
-
-
-if __name__ == "__main__":
-    uvicorn.run("main:app", host=os.environ.get("HOST", "127.0.0.1"), port=8000, reload=False)

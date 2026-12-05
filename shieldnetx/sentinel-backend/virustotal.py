@@ -1,18 +1,13 @@
 import base64
-import logging
 import os
 
 import httpx
 from dotenv import load_dotenv
 
 load_dotenv()
-logger = logging.getLogger("shieldnetx.virustotal")
 API_KEY = os.getenv("VIRUSTOTAL_API_KEY")
 
 async def scan_url(url: str) -> dict:
-    unknown = {"vt_score": 0, "verdict": "UNKNOWN"}
-    if not API_KEY:
-        return {**unknown, "error": "VirusTotal is not configured"}
     try:
         url_id = base64.urlsafe_b64encode(url.encode()).decode().strip("=")
         
@@ -37,7 +32,5 @@ async def scan_url(url: str) -> dict:
                     "vt_score": min(int((malicious / max(total, 1)) * 100), 100),
                     "verdict": "DANGEROUS" if malicious > 2 else "SUSPICIOUS" if malicious > 0 else "CLEAN"
                 }
-    except Exception:
-        logger.warning("VirusTotal lookup failed", exc_info=True)
-        return {**unknown, "error": "VirusTotal lookup failed"}
-    return {**unknown, "error": "No VirusTotal report for this URL"}
+    except Exception as e:
+        return {"error": str(e), "vt_score": 0, "verdict": "UNKNOWN"}

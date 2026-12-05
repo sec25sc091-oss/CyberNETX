@@ -85,8 +85,6 @@ async def add_security_and_rate_limit(request, call_next):
         if limit > 0:
             ip = request.client.host if request.client else "unknown"
             now = time.monotonic()
-            if len(_RATE_BUCKETS) > 10_000:  # bound memory under many distinct clients
-                _RATE_BUCKETS.clear()
             bucket = _RATE_BUCKETS[ip]
             while bucket and now - bucket[0] > 60.0:
                 bucket.popleft()
@@ -105,11 +103,7 @@ async def add_security_and_rate_limit(request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    # Case reports are self-contained HTML with an inline stylesheet; scripts stay blocked.
-    csp = "default-src 'self'"
-    if request.url.path.startswith("/soa/report/"):
-        csp += "; style-src 'self' 'unsafe-inline'"
-    response.headers["Content-Security-Policy"] = csp
+    response.headers["Content-Security-Policy"] = "default-src 'self'"
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     return response
 

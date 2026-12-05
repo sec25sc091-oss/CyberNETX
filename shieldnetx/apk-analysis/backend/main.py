@@ -1,5 +1,4 @@
 import hashlib
-import logging
 import os
 import secrets
 import shutil
@@ -33,8 +32,6 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 # in-memory job store — fine for a hackathon demo, swap for Redis/Postgres later
 JOBS = {}
-MAX_JOBS = 100
-logger = logging.getLogger("shieldnetx.apk")
 
 
 def run_pipeline(job_id: str, filepath: str):
@@ -67,13 +64,9 @@ def run_pipeline(job_id: str, filepath: str):
 
         JOBS[job_id]["stage"] = "complete"
         JOBS[job_id]["completed_at"] = datetime.utcnow().isoformat()
-    except Exception:
-        logger.exception("APK analysis failed for job %s", job_id)
+    except Exception as e:
         JOBS[job_id]["stage"] = "error"
-        JOBS[job_id]["error"] = "Analysis failed"
-    finally:
-        if os.path.exists(filepath):
-            os.remove(filepath)
+        JOBS[job_id]["error"] = str(e)
 
 
 MAX_APK_BYTES = 25 * 1024 * 1024
@@ -102,18 +95,15 @@ async def analyze(
     job_id = str(uuid.uuid4())
     filepath = os.path.join(UPLOAD_DIR, f"{job_id}.apk")
 
-    sha256 = hashlib.sha256(raw).hexdigest()
-
-    # dedup check (before anything is written to disk)
-    for jid, job in JOBS.items():
-        if job.get("sha256") == sha256 and job.get("stage") == "complete":
-            return {"job_id": jid, "deduped": True}
-
     with open(filepath, "wb") as f:
         f.write(raw)
 
-    while len(JOBS) >= MAX_JOBS:
-        JOBS.pop(next(iter(JOBS)))
+    sha256 = hashlib.sha256(raw).hexdigest()
+
+    # dedup check
+    for jid, job in JOBS.items():
+        if job.get("sha256") == sha256 and job.get("stage") == "complete":
+            return {"job_id": jid, "deduped": True}
 
     JOBS[job_id] = {
         "job_id": job_id,
