@@ -228,9 +228,9 @@ def assistant_analyze(req: AssistantAnalyzeRequest):
 
     signal_families = list(dict.fromkeys(signal_families))
 
-    if len(signal_families) >= 2 or risk_score >= hold_threshold and len(signal_families) >= 2:
+    if risk_score >= hold_threshold and len(signal_families) >= 2:
         decision = "HOLD"
-    elif risk_score >= verify_threshold or len(signal_families) == 1:
+    elif risk_score >= verify_threshold or len(signal_families) >= 1:
         decision = "VERIFY"
     else:
         decision = "ALLOW"

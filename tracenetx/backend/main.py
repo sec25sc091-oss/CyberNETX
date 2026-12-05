@@ -630,8 +630,32 @@ def generate_evidence(account_id: str):
     package = response_engine.generate_evidence_package(account_id, account_result, graph_report)
     package["complaint_correlation"] = complaint_engine.account_view(account_id)
     package["baseline_deviation"] = baseline_deviation(df).get(account_id)
-    ledger_accounts = set(df["sender_id"]) | set(df["receiver_id"])
-    package["verification"] = verify_evidence(package, set(), ledger_accounts)
+    ledger_accounts = set(df["sender_id"].astype(str)) | set(df["receiver_id"].astype(str))
+    tx_col = "tx_id" if "tx_id" in df.columns else ("transaction_id" if "transaction_id" in df.columns else None)
+    ledger_tx_ids: set[str] = set()
+    ledger_transactions: dict[str, dict] = {}
+    if tx_col:
+        for _, row in df.iterrows():
+            tid = str(row[tx_col])
+            ledger_tx_ids.add(tid)
+            ledger_transactions[tid] = {
+                "amount": float(row.get("amount", 0.0) or 0.0),
+                "timestamp": str(row.get("timestamp", "")),
+                "sender_id": str(row.get("sender_id", "")),
+                "receiver_id": str(row.get("receiver_id", "")),
+                "upi_id": str(row.get("upi_id") or row.get("receiver_upi") or ""),
+            }
+    ledger_upi_ids: set[str] = set()
+    for upi_col in ("upi_id", "receiver_upi", "sender_upi"):
+        if upi_col in df.columns:
+            ledger_upi_ids.update(df[upi_col].dropna().astype(str).tolist())
+    package["verification"] = verify_evidence(
+        package,
+        ledger_tx_ids,
+        ledger_accounts,
+        ledger_transactions=ledger_transactions,
+        ledger_upi_ids=ledger_upi_ids,
+    )
     return package
 
 @app.get("/response/{risk_score}")

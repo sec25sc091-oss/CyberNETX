@@ -142,7 +142,7 @@ Multi-rail transaction normalization spans **payment gateways, wallets, banking 
 | **Fake Merchants** | Shell/fake merchant role classification & scam-pattern detection | `tracenetx/backend/roles.py`, `scam_detection.py` (`POST /scam/analyze`) |
 | **Money Laundering** | Bounded 1–4 hop temporal chain tracing ($\Delta t \le 60\text{ min}$, $\pm 15\%$ skim band) | `tracenetx/backend/trail.py`, `graph_intelligence.py` (`GET /intelligence/reverse-chain/{id}`) |
 | **Dynamic Context-Aware Assistant** | Contextual risk evaluation returning `ALLOW`/`VERIFY`/`HOLD`, TreeSHAP rationale, and next action | `tracenetx/backend/assistant_routes.py` (`POST /api/v1/assistant/analyze`) |
-| **Low-Latency Per-Transaction Scoring** | $<50\text{ ms}$ p99 in-memory/Redis lookup + pre-loaded calibrated ensemble | `tracenetx/backend/scoring.py` (`POST /api/score`, measured `5.44 ms` avg / `8.80 ms` p99) |
+| **Low-Latency Per-Transaction Scoring** | $<50\text{ ms}$ p99 in-memory/Redis lookup + pre-loaded calibrated ensemble | `tracenetx/backend/scoring.py` (`POST /api/score`, measured `6.128 ms` avg / `9.182 ms` p99 at `N=200`) |
 | **Pre-Click Phishing & APK Prevention** | 6-signal URL scoring, Ghost Sandbox (Playwright + SSRF guard), APK analysis, guardian alerts | `shieldnetx/sentinel-backend/main.py` (`POST /scan`) |
 | **Threat-Intel Bridge & Herd Immunity** | Payee seeding from ShieldNetX into TraceNetX watchlist & graph | `tracenetx/backend/assistant_routes.py` (`POST /api/investigate`) |
 | **Connected Transaction Graph Analysis** | Directed account/transfer graph with Neo4j + automatic in-memory NetworkX/pandas fallback | `tracenetx/backend/graph.py`, `graph_intelligence.py` (`GET /graph`, `GET /path`) |
@@ -157,7 +157,7 @@ Multi-rail transaction normalization spans **payment gateways, wallets, banking 
 | Suggested Stack Component | CyberNetX v2 Implementation & Design Choice |
 | :--- | :--- |
 | **Real-Time Anomaly Detection** | Isolation Forest + temporal sequence analyzer (`ml_pipeline.py`, `lstm_temporal.py`) |
-| **Risk Scoring Engine** | Calibrated XGBoost/LightGBM + behavioral/graph fusion + 3-tier `ALLOW`/`VERIFY`/`HOLD` policy (`scoring.py`, `assistant_routes.py`, measured `5.44 ms` avg / `8.80 ms` p99) |
+| **Risk Scoring Engine** | Calibrated XGBoost/LightGBM + behavioral/graph fusion + 3-tier `ALLOW`/`VERIFY`/`HOLD` policy (`scoring.py`, `assistant_routes.py`, measured `6.128 ms` avg / `9.182 ms` p99 at `N=200`) |
 | **Graph Neural Networks / Graph Intelligence** | Bounded 1–4 hop temporal graph + Gated Louvain + FRAUDAR hub damping + graph-feature fusion (explicitly chosen in v2 for `<50 ms` CPU SLA & exact TreeSHAP auditability on 9,082 accounts; pluggable Multi-PNA/FraudGT GNN path documented for v3 `>1,000 TPS`) |
 
 ---
@@ -245,17 +245,13 @@ PORT=3002 npm start
 ## 7. Validation, Datasets & Benchmarks
 
 ### Real-Data Offline Validation & Reproducible OOF Benchmark
-* **Private BOI CyberShield 2026 Dataset (`dataset_provenance = "private_boi_cybershield_2026"`):** When `BOI_DATASET_PATH` (or `TRACENETX_REAL_DATASET`) points to the private 9,082-account Bank of India dataset (81 confirmed money mules, ~0.89% positive rate, 18 Bank-Finalized behavioral variables targeting `FRAUD_TGT`), `real_validation.py` runs stratified 5-fold CV with **strict inner-fold out-of-fold (OOF) meta-blending** (`StandardScaler` + `SMOTE` fitted solely inside each inner/outer training split).
-* **Bundled Reproducible Benchmark (`dataset_provenance = "reproducible_bundled_benchmark"`):** Because the private BOI CSV cannot be redistributed in a public repo, any evaluator running offline without `BOI_DATASET_PATH` automatically executes the identical leak-free OOF CV pipeline on a deterministic benchmark derived from tracked `transactions.csv` (`seed=42`), returning `confusion_matrix`, sampled `pr_curve`, `auprc`, `roc_auc`, `precision`, `recall`, and `methodology_notes`:
+* **Private BOI CyberShield 2026 Dataset (`dataset_provenance = "private_boi_cybershield_2026"`):** The BOI CyberShield 2026 metrics (`0.93` AUPRC, `0.996` ROC-AUC, `0.97` precision, `0.81` recall across 9,082 real accounts / 81 confirmed mules, ~0.89% positive rate, 18 Bank-Finalized behavioral variables targeting `FRAUD_TGT`) come from a **private, non-bundled bank dataset** (`BOI_DATASET_PATH`) and **cannot be independently re-run from this public repository**.
+* **Bundled Reproducible Benchmark (`dataset_provenance = "reproducible_bundled_benchmark"`):** When `BOI_DATASET_PATH` is absent, `real_validation.py` (`GET /ml/real-data-validation`) automatically runs the identical leak-free **strict inner-fold out-of-fold (OOF) meta-blending** pipeline (`StandardScaler` + `SMOTE` fitted solely inside each inner/outer training split) on a deterministic bundled benchmark derived from tracked `transactions.csv` (`seed=42`), outputting `confusion_matrix`, sampled `pr_curve`, `auprc`, `roc_auc`, `precision`, `recall`, and `methodology_notes`. This proves the leak-free OOF stacking pipeline end-to-end and is **not** claimed as equivalent to live production bank accuracy:
   ```bash
   cd tracenetx/backend
   python -c "import json; from real_validation import run_real_validation; print(json.dumps(run_real_validation(), indent=2))"
   ```
 * **Leakage Discipline:** Explicitly caught and stripped post-investigation resolution leakage columns (`F3898–F3915`: `FRAUD_SUSPECTED`, `FALSE_POSITIVE`, `OTHER_RESOLUTION`, `UNATTENDED`, `MIN_RESOLVE_DAYS`, `MAX_RESOLVE_DAYS`) which had previously inflated ROC-AUC to `0.9999`.
-* **Reported Private BOI 5-Fold CV Results (when `BOI_DATASET_PATH` is mounted):**
-  * **AUPRC (Primary Metric):** `0.93` (stacked XGBoost + LightGBM lifted mean AUPRC from `0.906` to `0.930`)
-  * **ROC-AUC:** `0.996`
-  * **Precision:** `0.97` | **Recall:** `0.81`
 
 ### Reproducible Offline Latency & Typology Benchmark
 Run the self-contained offline benchmark (`N=200` `POST /api/score` requests + synthetic typology ablation, zero external services required):
@@ -263,7 +259,7 @@ Run the self-contained offline benchmark (`N=200` `POST /api/score` requests + s
 cd tracenetx/backend
 python benchmark.py
 ```
-* **Measured `POST /api/score` (`N=200`, `x86_64`, Linux, Python `3.15.2`):** `avg = 10.463 ms`, `p50 = 10.136 ms`, `p95 = 14.391 ms`, `p99 = 16.152 ms`, `throughput = 95.54 RPS`.
+* **Measured `POST /api/score` (`N=200`, `x86_64`, 6 CPU, Linux `7.3.6-300.fc45.x86_64`, Python `3.15.2`):** `avg = 6.128 ms`, `p50 = 6.75 ms`, `p95 = 8.587 ms`, `p99 = 9.182 ms`, `throughput = 163.12 RPS`.
 
 ### Streaming & Multi-Hop Evaluation Discipline
 * **Synthetic Live Demo Network (Clearly Labeled):** `tracenetx/backend/transactions.csv` contains 21 accounts and 42 transactions converging on 1 dealer (ranked #1 at 98/100 ML risk purely from graph and behavioral structure). Used strictly for workflow demonstration—never conflated with real-world accuracy.
@@ -276,6 +272,10 @@ python benchmark.py
 Automated tests run locally and on every push to `main` via GitHub Actions:
 
 ```bash
+# Run single-command 6-step end-to-end demo (zero external Redis/Neo4j required)
+cd tracenetx/backend
+python demo_flow.py
+
 # Run full backend test suite
 cd tracenetx/backend
 pytest -v
@@ -284,8 +284,8 @@ pytest -v
 ruff check tracenetx/backend shieldnetx/sentinel-backend
 ```
 
-Test coverage includes **63 backend `pytest` tests (`82%` coverage)**, **2 `shieldnetx/sentinel-backend` tests**, **2 frontend Jest/RTL + `App.a11y.test.js` suites**, **`0` `ruff` errors**, **`0` `bandit` Medium/High issues**, and clean **`CI=true npm run build`**:
-* **API Contracts:** `/health`, `POST /api/score` (`10.463 ms` avg / `16.152 ms` p99 at `N=200` via `benchmark.py`), `GET /alerts`, `POST /api/investigate`, `POST /api/v1/assistant/analyze`, `POST /api/v1/feedback`.
+Test coverage includes **64 backend `pytest` tests (`82%` coverage)**, **2 `shieldnetx/sentinel-backend` tests**, **2 frontend Jest/RTL + `App.a11y.test.js` suites**, **`0` `ruff` errors**, **`0` `bandit` Medium/High issues**, and clean **`CI=true npm run build`**:
+* **API Contracts:** `/health`, `POST /api/score` (`6.128 ms` avg / `9.182 ms` p99 at `N=200` via `benchmark.py`), `GET /alerts`, `POST /api/investigate`, `POST /api/v1/assistant/analyze`, `POST /api/v1/feedback`.
 * **Policy & Latency:** Verifies $<50\text{ ms}$ Hot-Path scoring, live `POST /api/v1/feedback` adaptation, and the $\ge 2$ signal-family corroboration rule for `HOLD` vs. `VERIFY`.
 * **Bounded Graph & Offline Fallback:** Verifies 1–4 hop temporal bounds ($\Delta t \le 60\text{ min}$, $\pm 15\%$ band, degree cap $\le 30$), FRAUDAR hub damping, and NetworkX fallback when Neo4j is stopped.
 * **Security & Evidence Verifier:** Verifies fail-closed `X-API-Key` auth (`401`), `429` rate limiting, `5 MB` upload guards, IPv4/IPv6 SSRF IP blocking in `sandbox.py` & `malware-sandbox`, and 100% detection of tampered citations in `response_engine.py`.

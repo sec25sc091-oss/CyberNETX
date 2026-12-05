@@ -434,36 +434,145 @@ def test_real_validation_oof_offline_bundled_benchmark(monkeypatch):
     assert "out-of-fold" in res["methodology_notes"].lower()
 
 
+def test_hold_policy_monotonicity_low_risk_two_signals(client, monkeypatch):
+    """Low-risk (~22/100) with 2 signal families must return VERIFY (never HOLD, never ALLOW)."""
+    import scoring
+
+    monkeypatch.setenv("API_KEY", "test-secret-key")
+    r_seed = client.post(
+        "/api/investigate",
+        headers={"X-API-Key": "test-secret-key"},
+        json={
+            "source": "shieldnetx_sentinel",
+            "threat_score": 22,
+            "indicator_type": "payee",
+            "indicator_value": "low22@upi",
+        },
+    )
+    assert r_seed.status_code == 200
+
+    # Mock base score=22 with a graph flag so 2 signal families exist (graph_behavioral_flags + shieldnetx_watchlist)
+    monkeypatch.setattr(
+        scoring,
+        "_load_scores",
+        lambda: {"LOW_SENDER": {"risk_score": 22.0, "flags": ["minor_velocity_note"], "role": "NORMAL"}},
+    )
+    monkeypatch.setattr(
+        scoring,
+        "decide",
+        lambda s, r, amt: {"risk_score": 22.0, "decision": "ALLOW", "reasons": ["Minor velocity note"]},
+    )
+
+    r_low = client.post("/api/v1/assistant/analyze", json={
+        "user_role": "retail_customer",
+        "context_type": "payment_transfer",
+        "risk_tolerance": "standard",
+        "payload": {"sender_id": "LOW_SENDER", "receiver_upi": "low22@upi", "amount": 200},
+    })
+    assert r_low.status_code == 200
+    body = r_low.json()
+    assert body["risk_score"] == 22.0
+    assert len(body["signal_families"]) == 2
+    assert body["decision"] == "VERIFY"
+
+    # High-risk (>= hold_threshold) with >= 2 signal families returns HOLD
+    monkeypatch.setattr(
+        scoring,
+        "decide",
+        lambda s, r, amt: {"risk_score": 88.0, "decision": "HOLD", "reasons": ["High ML + graph flag"]},
+    )
+    r_high = client.post("/api/v1/assistant/analyze", json={
+        "user_role": "investigator",
+        "context_type": "payment_transfer",
+        "risk_tolerance": "standard",
+        "payload": {"sender_id": "LOW_SENDER", "receiver_upi": "low22@upi", "amount": 50000},
+    })
+    assert r_high.status_code == 200
+    assert r_high.json()["decision"] == "HOLD"
+
+
 def test_evidence_verifier_all_five_edge_cases():
-    """Verify missing tx_id, amount mismatch, timestamp mismatch, unknown account, and duplicate tx_id."""
+    """Verify missing tx_id, missing account_id, upi_id mismatch, amount mismatch, timestamp mismatch, unknown account, and duplicate tx_id."""
     from response_engine import verify_evidence
 
     ledger_txs = {"TXN-101", "TXN-102"}
     ledger_accounts = {"ACC_A", "ACC_B", "DEALER1"}
+    ledger_upis = {"dealer1@okaxis", "acc_b@upi"}
     ledger_details = {
-        "TXN-101": {"amount": 5000.0, "timestamp": "2024-01-10T09:00:00"},
-        "TXN-102": {"amount": 4800.0, "timestamp": "2024-01-10T09:15:00"},
+        "TXN-101": {"amount": 5000.0, "timestamp": "2024-01-10T09:00:00", "upi_id": "acc_b@upi"},
+        "TXN-102": {"amount": 4800.0, "timestamp": "2024-01-10T09:15:00", "upi_id": "dealer1@okaxis"},
     }
 
     clean_pkg = {
         "subject_account": "DEALER1",
+        "upi_id": "dealer1@okaxis",
         "cited_transactions": [
-            {"tx_id": "TXN-101", "sender_id": "ACC_A", "receiver_id": "ACC_B", "amount": 5000.005, "timestamp": "2024-01-10T09:00:00"},
-            {"tx_id": "TXN-102", "sender_id": "ACC_B", "receiver_id": "DEALER1", "amount": 4800.0, "timestamp": "2024-01-10T09:15:00"},
+            {
+                "tx_id": "TXN-101",
+                "sender_id": "ACC_A",
+                "receiver_id": "ACC_B",
+                "upi_id": "acc_b@upi",
+                "amount": 5000.005,
+                "timestamp": "2024-01-10T09:00:00",
+            },
+            {
+                "tx_id": "TXN-102",
+                "sender_id": "ACC_B",
+                "receiver_id": "DEALER1",
+                "upi_id": "dealer1@okaxis",
+                "amount": 4800.0,
+                "timestamp": "2024-01-10T09:15:00",
+            },
         ],
     }
-    ok = verify_evidence(clean_pkg, ledger_txs, ledger_accounts, ledger_transactions=ledger_details)
+    ok = verify_evidence(
+        clean_pkg,
+        ledger_txs,
+        ledger_accounts,
+        ledger_transactions=ledger_details,
+        ledger_upi_ids=ledger_upis,
+    )
     assert ok["verified"] is True
     assert ok["mismatches"] == []
 
     bad_pkg = {
+        "subject_account": "",
+        "upi_id": "tampered@evil",
         "cited_transactions": [
-            {"tx_id": "", "sender_id": "ACC_A", "receiver_id": "ACC_B"},
-            {"tx_id": "TXN-101", "sender_id": "ACC_A", "receiver_id": "UNKNOWN_RECIP", "amount": 9999.0, "timestamp": "2099-01-01T00:00:00"},
-            {"tx_id": "TXN-101", "sender_id": "ACC_A", "receiver_id": "ACC_B", "amount": 5000.0, "timestamp": "2024-01-10T09:00:00"},
+            {"tx_id": "", "sender_id": "", "receiver_id": "ACC_B"},
+            {
+                "tx_id": "TXN-101",
+                "sender_id": "ACC_A",
+                "receiver_id": "UNKNOWN_RECIP",
+                "upi_id": "wrong@upi",
+                "amount": 9999.0,
+                "timestamp": "2099-01-01T00:00:00",
+            },
+            {
+                "tx_id": "TXN-101",
+                "sender_id": "ACC_A",
+                "receiver_id": "ACC_B",
+                "amount": 5000.0,
+                "timestamp": "2024-01-10T09:00:00",
+            },
         ],
     }
-    bad = verify_evidence(bad_pkg, ledger_txs, ledger_accounts, ledger_transactions=ledger_details)
+    bad = verify_evidence(
+        bad_pkg,
+        ledger_txs,
+        ledger_accounts,
+        ledger_transactions=ledger_details,
+        ledger_upi_ids=ledger_upis,
+    )
     assert bad["verified"] is False
     mismatch_types = {m["type"] for m in bad["mismatches"]}
-    assert {"missing_tx_id", "amount_mismatch", "timestamp_mismatch", "account_id", "duplicate_tx_id"} <= mismatch_types
+    assert {
+        "missing_tx_id",
+        "missing_account_id",
+        "upi_id",
+        "upi_id_mismatch",
+        "amount_mismatch",
+        "timestamp_mismatch",
+        "account_id",
+        "duplicate_tx_id",
+    } <= mismatch_types

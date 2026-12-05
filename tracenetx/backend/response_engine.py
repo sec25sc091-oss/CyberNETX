@@ -220,35 +220,62 @@ def verify_evidence(
     ledger_tx_ids: set,
     ledger_accounts: set,
     ledger_transactions: dict | None = None,
+    ledger_upi_ids: set | None = None,
 ) -> dict:
-    """Deterministically verify cited tx_ids, accounts, amounts, timestamps, and duplicates against the active ledger."""
+    """Deterministically verify cited tx_ids, accounts, upi_ids, amounts, timestamps, and duplicates."""
     checked = 0
     mismatches = []
     seen_tx_ids: set[str] = set()
     tx_lookup = ledger_transactions or {}
+    upi_lookup = ledger_upi_ids if ledger_upi_ids is not None else set()
 
-    def _check_account(acc: str, location: str):
+    def _check_account(acc: str | None, location: str, required: bool = False):
         nonlocal checked
-        if not acc or acc == "Unknown":
+        if acc is None and not required:
             return
         checked += 1
-        if acc not in ledger_accounts:
-            mismatches.append({"type": "account_id", "value": acc, "location": location})
+        acc_str = "" if acc is None else str(acc).strip()
+        if not acc_str or acc_str == "Unknown":
+            mismatches.append({"type": "missing_account_id", "value": acc, "location": location})
+            return
+        if acc_str not in ledger_accounts:
+            mismatches.append({"type": "account_id", "value": acc_str, "location": location})
+
+    def _check_upi(upi: str | None, location: str, expected_upi: str | None = None):
+        nonlocal checked
+        if upi is None:
+            return
+        checked += 1
+        upi_str = str(upi).strip()
+        if not upi_str:
+            mismatches.append({"type": "missing_upi_id", "value": upi, "location": location})
+            return
+        if expected_upi and upi_str != str(expected_upi).strip():
+            mismatches.append({
+                "type": "upi_id_mismatch",
+                "value": upi_str,
+                "expected": expected_upi,
+                "location": location,
+            })
+            return
+        if upi_str not in upi_lookup:
+            mismatches.append({"type": "upi_id", "value": upi_str, "location": location})
 
     def _check_tx(tx_id: str | None, location: str, tx_record: dict | None = None):
         nonlocal checked
         checked += 1
-        if not tx_id:
-            mismatches.append({"type": "missing_tx_id", "value": None, "location": location})
+        if not tx_id or not str(tx_id).strip():
+            mismatches.append({"type": "missing_tx_id", "value": tx_id, "location": location})
             return
-        if tx_id in seen_tx_ids:
-            mismatches.append({"type": "duplicate_tx_id", "value": tx_id, "location": location})
-        seen_tx_ids.add(tx_id)
-        if tx_id not in ledger_tx_ids:
-            mismatches.append({"type": "tx_id", "value": tx_id, "location": location})
+        tx_str = str(tx_id).strip()
+        if tx_str in seen_tx_ids:
+            mismatches.append({"type": "duplicate_tx_id", "value": tx_str, "location": location})
+        seen_tx_ids.add(tx_str)
+        if tx_str not in ledger_tx_ids:
+            mismatches.append({"type": "tx_id", "value": tx_str, "location": location})
             return
-        if tx_record and tx_id in tx_lookup:
-            ref = tx_lookup[tx_id]
+        if tx_record and tx_str in tx_lookup:
+            ref = tx_lookup[tx_str]
             if tx_record.get("amount") is not None and ref.get("amount") is not None:
                 try:
                     if abs(float(tx_record["amount"]) - float(ref["amount"])) > 1e-2:
@@ -273,28 +300,47 @@ def verify_evidence(
                         "expected": ref["timestamp"],
                         "location": f"{location}.timestamp",
                     })
+            for upi_key in ("upi_id", "receiver_upi", "sender_upi"):
+                if upi_key in tx_record:
+                    _check_upi(
+                        tx_record.get(upi_key),
+                        f"{location}.{upi_key}",
+                        expected_upi=ref.get(upi_key) or ref.get("upi_id"),
+                    )
+        elif tx_record:
+            for upi_key in ("upi_id", "receiver_upi", "sender_upi"):
+                if upi_key in tx_record:
+                    _check_upi(tx_record.get(upi_key), f"{location}.{upi_key}")
 
-    _check_account(package.get("subject_account"), "subject_account")
-    _check_account(package.get("account_summary", {}).get("account_id"), "account_summary.account_id")
-    _check_account(package.get("str_report", {}).get("subject_account"), "str_report.subject_account")
+    if "subject_account" in package:
+        _check_account(package.get("subject_account"), "subject_account", required=True)
+    if "account_summary" in package:
+        _check_account(package["account_summary"].get("account_id"), "account_summary.account_id", required=True)
+    if "str_report" in package:
+        _check_account(package["str_report"].get("subject_account"), "str_report.subject_account", required=True)
+    if "upi_id" in package:
+        _check_upi(package.get("upi_id"), "upi_id")
 
     custody = package.get("chain_of_custody", {})
-    _check_account(custody.get("subject_account"), "chain_of_custody.subject_account")
+    if "chain_of_custody" in package:
+        _check_account(custody.get("subject_account"), "chain_of_custody.subject_account", required=True)
     for idx, entry in enumerate(custody.get("fund_flow_chains", [])):
-        _check_account(entry.get("entry_point"), f"chain_of_custody.fund_flow_chains[{idx}].entry_point")
-        _check_account(entry.get("exit_point"), f"chain_of_custody.fund_flow_chains[{idx}].exit_point")
+        _check_account(entry.get("entry_point"), f"chain_of_custody.fund_flow_chains[{idx}].entry_point", required=True)
+        _check_account(entry.get("exit_point"), f"chain_of_custody.fund_flow_chains[{idx}].exit_point", required=True)
         chain_val = entry.get("chain", [])
         if isinstance(chain_val, str):
             nodes = [n.strip() for n in chain_val.split("→") if n.strip()]
         else:
             nodes = list(chain_val)
         for node in nodes:
-            _check_account(node, f"chain_of_custody.fund_flow_chains[{idx}].chain")
+            _check_account(node, f"chain_of_custody.fund_flow_chains[{idx}].chain", required=True)
 
     for idx, tx in enumerate(package.get("cited_transactions", [])):
         _check_tx(tx.get("tx_id"), f"cited_transactions[{idx}].tx_id", tx_record=tx)
-        _check_account(tx.get("sender_id"), f"cited_transactions[{idx}].sender_id")
-        _check_account(tx.get("receiver_id"), f"cited_transactions[{idx}].receiver_id")
+        _check_account(tx.get("sender_id"), f"cited_transactions[{idx}].sender_id", required=True)
+        _check_account(tx.get("receiver_id"), f"cited_transactions[{idx}].receiver_id", required=True)
+        if "account_id" in tx:
+            _check_account(tx.get("account_id"), f"cited_transactions[{idx}].account_id", required=True)
 
     for idx, tx_id in enumerate(package.get("tx_ids", [])):
         _check_tx(tx_id, f"tx_ids[{idx}]")
