@@ -419,6 +419,8 @@ class TraceNetXMLPipeline:
         """Load the validated top-100 clean feature list from disk."""
         import os
         full_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), feature_list_path)
+        if not os.path.exists(full_path):
+            return list(self.FINALIZED_FEATURES)
         with open(full_path) as f:
             feats = [line.strip() for line in f if line.strip()]
         leaked = set(feats) & self.LEAKAGE_EXCLUDED_FEATURES
