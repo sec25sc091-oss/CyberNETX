@@ -2,7 +2,7 @@
 ShieldNetX Backend — fresh rebuild (rule-based, 11 signals, no ML model).
 
 Run locally:
-    uvicorn main:app --host 0.0.0.0 --port 8001 --env-file .env
+    uvicorn main:app --host 0.0.0.0 --port 8006 --env-file .env
 
 Deploy on Render:
     Start command -> uvicorn main:app --host 0.0.0.0 --port $PORT

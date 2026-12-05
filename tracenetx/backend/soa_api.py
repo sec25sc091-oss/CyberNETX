@@ -13,10 +13,11 @@ import json
 import os
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+from assistant_routes import require_api_key
 from soa_score import WEIGHTS, unify
 
 router = APIRouter(tags=["soa"])
@@ -240,7 +241,7 @@ def soa_verdicts():
 
 
 @router.post("/soa/verdict/{holder_id}")
-def soa_set_verdict(holder_id: str, v: Verdict):
+def soa_set_verdict(holder_id: str, v: Verdict, _key: str = Depends(require_api_key)):
     c = _need()
     if holder_id not in set(c["ranked"].holder):
         raise HTTPException(404, "Unknown holder")

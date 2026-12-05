@@ -183,6 +183,7 @@ def test_ssrf_guard_blocks_private_and_allows_public(monkeypatch):
     ):
         assert mod.is_safe_public_url(unsafe) is False, unsafe
 
+    monkeypatch.setattr(mod.socket, "getaddrinfo", lambda h, p: [(2, 1, 6, "", ("93.184.216.34", 0))])
     assert mod.is_safe_public_url("https://example.com/login") is True
 
 
@@ -199,8 +200,9 @@ def test_score_latency_under_50ms(client):
     assert avg_ms < 50.0, f"Average /api/score latency {avg_ms:.2f} ms >= 50 ms"
 
 
-def test_live_evidence_endpoint_includes_verification(client):
-    r = client.get("/evidence/DEALER1")
+def test_live_evidence_endpoint_includes_verification(client, monkeypatch):
+    monkeypatch.setenv("API_KEY", "ev-key")
+    r = client.get("/evidence/DEALER1", headers={"X-API-Key": "ev-key"})
     assert r.status_code == 200
     body = r.json()
     assert body["verification"]["verified"] is True
@@ -263,13 +265,14 @@ def test_upload_security_auth_and_extension(client, monkeypatch):
     ).status_code == 400
 
 
-def test_malware_sandbox_ssrf_guard():
+def test_malware_sandbox_ssrf_guard(monkeypatch):
     ms_path = os.path.join(REPO_ROOT, "shieldnetx", "malware-sandbox", "backend", "main.py")
     spec = importlib.util.spec_from_file_location("malware_sandbox_main", ms_path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     assert mod.is_safe_public_url("http://127.0.0.1:8001/health") is False
     assert mod.is_safe_public_url("http://169.254.169.254/latest/meta-data/") is False
+    monkeypatch.setattr(mod.socket, "getaddrinfo", lambda h, p: [(2, 1, 6, "", ("93.184.216.34", 0))])
     assert mod.is_safe_public_url("https://example.com/") is True
 
 

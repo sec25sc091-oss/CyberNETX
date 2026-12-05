@@ -1,5 +1,26 @@
 const API = "http://localhost:8000";
-const SANDBOX_API = "http://localhost:8001";
+const SANDBOX_API = "http://localhost:8005";
+
+const OFFICIAL_BANK_DOMAINS = [
+  "onlinesbi.sbi",
+  "sbi.co.in",
+  "hdfcbank.com",
+  "netbanking.hdfcbank.com",
+  "icicibank.com",
+  "axisbank.com",
+  "kotak.com",
+  "npci.org.in",
+  "rbi.org.in"
+];
+
+function isOfficialBankDomain(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/\.$/, "");
+    return OFFICIAL_BANK_DOMAINS.some((dom) => host === dom || host.endsWith("." + dom));
+  } catch {
+    return false;
+  }
+}
 
 const WHITELIST = [
   "localhost:3000", "localhost:9001", "localhost:7000",
@@ -74,7 +95,7 @@ chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
       lastUrl: url
     });
 
-    if (result.threat_score >= 50) {
+    if (result.threat_score >= 50 && !isOfficialBankDomain(url)) {
       const blockedUrl = chrome.runtime.getURL(`blocked.html?score=${result.threat_score}&level=${result.threat_level}&url=${encodeURIComponent(url)}`);
       chrome.tabs.update(details.tabId, { url: blockedUrl });
     }

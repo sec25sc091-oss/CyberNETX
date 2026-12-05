@@ -96,14 +96,26 @@ async def scan(req: ScanRequest, request: Request):
         tracenetx_url = os.environ.get("TRACENETX_URL", "").rstrip("/")
         if tracenetx_url:
             try:
-                domain = urlparse(req.url).hostname or req.url
+                import re
+
+                domain = urlparse(req.url).hostname or ""
+                text_blob = f"{req.url} {req.message or ''}"
+                upi_matches = re.findall(r"[a-zA-Z0-9._-]+@[a-zA-Z]+", text_blob)
+                phone_matches = re.findall(r"\+?\d{10,13}", text_blob)
+
+                if upi_matches:
+                    ind_type, ind_val = "payee", upi_matches[0]
+                elif phone_matches:
+                    ind_type, ind_val = "phone", phone_matches[0]
+                else:
+                    ind_type, ind_val = "domain", (domain or req.url)
+
                 payload = json.dumps({
                     "source": "shieldnetx_sentinel",
                     "threat_score": result["threat_score"],
-                    "indicator_type": "domain",
-                    "indicator_value": domain,
-                    "domain": domain,
-                    "ip": ip,
+                    "indicator_type": ind_type,
+                    "indicator_value": ind_val,
+                    "domain": domain or None,
                 }).encode("utf-8")
                 api_key = os.environ.get("API_KEY") or os.environ.get("TRACENETX_API_KEY") or ""
                 headers = {"Content-Type": "application/json"}
@@ -140,7 +152,13 @@ async def scan(req: ScanRequest, request: Request):
     }
 
 @app.get("/recent-scans")
-async def recent_scans():
+async def recent_scans(request: Request):
+    import secrets
+    expected = os.environ.get("API_KEY") or os.environ.get("SENTINEL_API_KEY") or ""
+    provided = request.headers.get("X-API-Key") or ""
+    if not expected or not provided or not secrets.compare_digest(provided, expected):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
     scans = await db.get_recent_scans(20)
     return {"scans": scans}
 

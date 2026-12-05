@@ -51,7 +51,7 @@ def test_core_endpoints_and_error_envelope(client, monkeypatch):
         "/ml/real-data-validation", "/ml/nested-cv-validation",
         "/path?source=CRIMINAL1&target=DEALER1", "/account/DEALER1",
     ):
-        r = client.get(path)
+        r = client.get(path, headers={"X-API-Key": "cov-key"})
         assert r.status_code in (200, 503), path
         assert r.headers.get("x-request-id")
 

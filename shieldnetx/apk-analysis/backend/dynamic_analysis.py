@@ -21,6 +21,7 @@ fully functional with dynamic analysis absent.
 import subprocess
 import time
 import os
+import tempfile
 import logging
 
 logger = logging.getLogger("shieldnetx.dynamic_analysis")
@@ -86,7 +87,8 @@ def _resign_apk(apk_path: str) -> str:
     if not os.path.exists(KEYSTORE_PATH):
         raise ToolUnavailableError(f"Debug keystore not found at {KEYSTORE_PATH}")
 
-    signed_path = f"/tmp/shieldnetx_signed_{os.path.basename(apk_path)}"
+    fd, signed_path = tempfile.mkstemp(prefix="shieldnetx_signed_", suffix=f"_{os.path.basename(apk_path)}")
+    os.close(fd)
     result = _run(
         [
             "apksigner", "sign",

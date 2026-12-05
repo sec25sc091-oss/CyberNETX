@@ -66,10 +66,11 @@ def test_score_and_assistant_agree_on_watchlisted_payee_and_422_on_bad_amount(mo
     assert r_bad.status_code == 422
 
 
-def test_evidence_tampering_caught_on_real_evidence_endpoint():
+def test_evidence_tampering_caught_on_real_evidence_endpoint(monkeypatch):
     """Tampering amount, timestamp, or appending fake tx_id to GET /evidence/DEALER1 fails verification."""
+    monkeypatch.setenv("API_KEY", "ev-tamper-key")
     client = TestClient(main.app)
-    r_ev = client.get("/evidence/DEALER1")
+    r_ev = client.get("/evidence/DEALER1", headers={"X-API-Key": "ev-tamper-key"})
     assert r_ev.status_code == 200
     pkg = r_ev.json()
     assert pkg["verification"]["verified"] is True

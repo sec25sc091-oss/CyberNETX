@@ -64,7 +64,7 @@ def run_demo() -> None:
     }, indent=2))
 
     print("\n=== STEP 5: Deterministic Evidence Verifier (GET /evidence/DEALER1) ===")
-    ev_resp = client.get("/evidence/DEALER1")
+    ev_resp = client.get("/evidence/DEALER1", headers={"X-API-Key": os.environ["API_KEY"]})
     ev_resp.raise_for_status()
     ev_data = ev_resp.json()
     print(json.dumps({

@@ -1,5 +1,6 @@
 import hashlib
 import os
+import secrets
 import shutil
 import uuid
 from datetime import datetime
@@ -7,7 +8,7 @@ from datetime import datetime
 from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, BackgroundTasks
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -68,19 +69,36 @@ def run_pipeline(job_id: str, filepath: str):
         JOBS[job_id]["error"] = str(e)
 
 
+MAX_APK_BYTES = 25 * 1024 * 1024
+
+
+def require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
+    expected = os.environ.get("API_KEY") or os.environ.get("APK_API_KEY") or ""
+    if not expected or not x_api_key or not secrets.compare_digest(x_api_key, expected):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
+    return x_api_key
+
+
 @app.post("/api/analyze")
-async def analyze(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
-    if not file.filename.endswith(".apk"):
+async def analyze(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    _key: str = Depends(require_api_key),
+):
+    if not (file.filename or "").lower().endswith(".apk"):
         raise HTTPException(400, "File must be a .apk")
+
+    raw = await file.read(MAX_APK_BYTES + 1)
+    if len(raw) > MAX_APK_BYTES:
+        raise HTTPException(413, "APK file exceeds 25 MB limit")
 
     job_id = str(uuid.uuid4())
     filepath = os.path.join(UPLOAD_DIR, f"{job_id}.apk")
 
     with open(filepath, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+        f.write(raw)
 
-    with open(filepath, "rb") as f:
-        sha256 = hashlib.sha256(f.read()).hexdigest()
+    sha256 = hashlib.sha256(raw).hexdigest()
 
     # dedup check
     for jid, job in JOBS.items():
@@ -100,7 +118,7 @@ async def analyze(background_tasks: BackgroundTasks, file: UploadFile = File(...
 
 
 @app.get("/api/status/{job_id}")
-async def status(job_id: str):
+async def status(job_id: str, _key: str = Depends(require_api_key)):
     if job_id not in JOBS:
         raise HTTPException(404, "Job not found")
     job = JOBS[job_id]
@@ -108,7 +126,7 @@ async def status(job_id: str):
 
 
 @app.get("/api/report/{job_id}")
-async def report(job_id: str):
+async def report(job_id: str, _key: str = Depends(require_api_key)):
     if job_id not in JOBS:
         raise HTTPException(404, "Job not found")
     job = JOBS[job_id]
@@ -118,7 +136,7 @@ async def report(job_id: str):
 
 
 @app.get("/api/jobs")
-async def list_jobs():
+async def list_jobs(_key: str = Depends(require_api_key)):
     return list(JOBS.values())
 
 

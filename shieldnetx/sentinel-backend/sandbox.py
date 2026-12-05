@@ -9,6 +9,7 @@ from playwright.async_api import async_playwright
 
 _BLOCKED_NETS = (
     ipaddress.ip_network("0.0.0.0/8"),
+    ipaddress.ip_network("100.64.0.0/10"),
     ipaddress.ip_network("127.0.0.0/8"),
     ipaddress.ip_network("10.0.0.0/8"),
     ipaddress.ip_network("172.16.0.0/12"),
@@ -54,8 +55,7 @@ def is_safe_public_url(url: str) -> bool:
             if _is_blocked_ip(ip_str):
                 return False
     except socket.gaierror:
-        # Unresolvable hostname in offline test env is allowed only if not an IP/localhost
-        return True
+        return False
     return True
 
 
@@ -182,6 +182,7 @@ class GhostSandbox:
                 await browser.close()
 
         except Exception as e:
+            result["status"] = "scan_error"
             result["verdict"] = f"Sandbox error: {str(e)}"
 
         return result

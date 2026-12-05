@@ -8,7 +8,7 @@ set -u
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 LOGDIR="$ROOT/logs"
 mkdir -p "$LOGDIR"
-PORTS=(8000 3000 7000 8080 5500 8001 5173 8010)
+PORTS=(8000 3000 8005 8006 8080 5500 8001 5173 8010)
 
 free_port() {
   local p="$1" pids=""
@@ -98,15 +98,17 @@ if ensure_node shieldnetx-frontend; then
   start frontend.log shieldnetx-frontend env BROWSER=none npm start
 fi
 
-echo "[3/7] Attacker C2             (7000)"
-start attacker.log attacker-dashboard python3 -m uvicorn attacker:app --host 0.0.0.0 --port 7000
+if [ "${DEMO_ATTACKER:-0}" = "1" ]; then
+  echo "[3/7] Attacker C2 (opt-in demo) (127.0.0.1:7000)"
+  start attacker.log attacker-dashboard python3 -m uvicorn attacker:app --host 127.0.0.1 --port 7000
+fi
 
 echo "[4/7] Phishing Page           (8080)"
 start phishing.log demo-phishing-page python3 -m http.server 8080
 
-echo "[5/7] Phishing Sandbox        (8001 + 5500)"
+echo "[5/7] Phishing Sandbox        (8005 + 5500)"
 if ensure_py malware-sandbox/backend .venv -r requirements.txt; then
-  start sandbox-backend.log malware-sandbox/backend .venv/bin/uvicorn main:app --port 8001
+  start sandbox-backend.log malware-sandbox/backend .venv/bin/uvicorn main:app --port 8005
 fi
 start sandbox-frontend.log malware-sandbox/frontend python3 -m http.server 5500
 
@@ -124,9 +126,8 @@ fi
 SERVICES=(
   "Sentinel Backend|8000|http://localhost:8000/docs|backend.log"
   "ShieldNetX UI|3000|http://localhost:3000|frontend.log"
-  "Attacker C2|7000|http://localhost:7000|attacker.log"
   "Phishing Page|8080|http://localhost:8080|phishing.log"
-  "Sandbox Backend|8001|http://localhost:8001/health|sandbox-backend.log"
+  "Sandbox Backend|8005|http://localhost:8005/health|sandbox-backend.log"
   "Sandbox UI|5500|http://localhost:5500|sandbox-frontend.log"
   "APK Backend|8010|http://localhost:8010/docs|apk-backend.log"
   "APK Dashboard|5173|http://localhost:5173|dashboard.log"

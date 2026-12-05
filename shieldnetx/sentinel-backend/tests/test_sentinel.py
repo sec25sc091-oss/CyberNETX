@@ -47,4 +47,5 @@ def test_sandbox_ssrf_blocks_private_ipv4_ipv6_and_schemes(monkeypatch):
     ):
         assert sandbox.is_safe_public_url(unsafe) is False, unsafe
 
+    monkeypatch.setattr(sandbox.socket, "getaddrinfo", lambda h, p: [(2, 1, 6, "", ("93.184.216.34", 0))])
     assert sandbox.is_safe_public_url("https://example.com/verify") is True

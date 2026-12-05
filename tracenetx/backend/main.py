@@ -632,7 +632,7 @@ def identity_fusion():
 # ── V2.0 EVIDENCE & RESPONSE ENDPOINTS ─────────────────────────────
 
 @app.get("/evidence/{account_id}")
-def generate_evidence(account_id: str):
+def generate_evidence(account_id: str, _key: str = Depends(require_api_key)):
     """Generate court-ready evidence package for ED/CBI"""
     df = dataset_manager.get_active_df()
     ml_results = ml_pipeline.predict(df)
@@ -815,7 +815,7 @@ def get_city_flows():
     }
 
 @app.get("/export")
-def export_csv():
+def export_csv(_key: str = Depends(require_api_key)):
     """
     Build the flagged-accounts export from real signals only:
     - risk_score / risk_level / mule_type / behavioral flags come from the
