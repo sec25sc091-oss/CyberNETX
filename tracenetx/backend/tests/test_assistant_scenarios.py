@@ -77,6 +77,11 @@ def test_trusted_recipient_dampens_risk_vs_unknown_recipient(client, monkeypatch
 
     monkeypatch.setattr(
         scoring,
+        "_load_ledger_stats",
+        lambda: {"baselines": {}, "known_pairs": {("SENDER_A", "TRUSTED_RECIP")}, "merchant_hubs": set()},
+    )
+    monkeypatch.setattr(
+        scoring,
         "_load_scores",
         lambda: {"TRUSTED_RECIP": {"risk_score": 48.0, "flags": [], "role": "NORMAL"}},
     )

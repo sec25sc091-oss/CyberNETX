@@ -369,9 +369,21 @@ def test_networkx_fallback_and_bounded_fraudar(client):
         assert key in sc
 
 
-def test_assistant_context_and_role_awareness(client):
+def test_assistant_context_and_role_awareness(client, monkeypatch):
     """Exact same payload must produce distinct risk/decisions across contexts and roles."""
-    shared_payload = {"sender_id": "ACC_4521", "receiver_id": "ACC_1001", "amount": 35000}
+    import scoring
+
+    orig_stats = scoring._load_ledger_stats()
+    monkeypatch.setattr(
+        scoring,
+        "_load_ledger_stats",
+        lambda: {
+            "baselines": orig_stats.get("baselines", {}),
+            "known_pairs": set(orig_stats.get("known_pairs", set())) | {("NEW_CLEAN_1", "ACC_1001")},
+            "merchant_hubs": set(orig_stats.get("merchant_hubs", set())) | {"ACC_1001"},
+        },
+    )
+    shared_payload = {"sender_id": "NEW_CLEAN_1", "receiver_id": "ACC_1001", "amount": 35000}
     results = {}
     for ctx in (
         "known_trusted_recipient",
@@ -425,7 +437,7 @@ def test_real_validation_oof_offline_bundled_benchmark(monkeypatch):
     monkeypatch.setattr(real_validation, "_cached_result", None)
     res = real_validation.run_real_validation(force_refresh=True)
     assert res["status"] == "validated"
-    assert res["dataset_provenance"] == "public_reproducible_benchmark"
+    assert res["dataset_provenance"] == "reproducible_synthetic_simulator_benchmark"
     assert set(res["confusion_matrix"].keys()) == {"tn", "fp", "fn", "tp"}
     assert set(res["pr_curve"].keys()) == {"precision", "recall", "thresholds"}
     assert len(res["pr_curve"]["precision"]) > 1

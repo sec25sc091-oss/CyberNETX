@@ -1,3 +1,4 @@
+import threading
 import warnings
 
 import lightgbm as lgb
@@ -31,6 +32,7 @@ class TraceNetXMLPipeline:
         self.feature_names = None
         self.is_trained = False
         self.last_train_metadata = {}
+        self._lock = threading.RLock()
 
     def engineer_features(self, df):
         accounts = set(df['sender_id']).union(set(df['receiver_id']))
@@ -291,15 +293,7 @@ class TraceNetXMLPipeline:
         if len({v['role'] for v in ev.values()} - {'MULE'}) < 3:
             GRAPH_WEIGHT = 0.0
 
-        # role-based tiers so every tab matches the Spider Map (layered networks only)
-        structured = GRAPH_WEIGHT > 0
-        ROLE_TIER = {"CRIMINAL": "CRITICAL", "DEALER": "CRITICAL", "CRYPTO": "HIGH",
-                     "RECRUITER": "MEDIUM", "INTERMEDIARY": "MEDIUM"}
-        probe = {}
-        if structured and len(feature_df):
-            for sc in range(100, -1, -1):
-                probe.setdefault(self.classify_risk(sc, feature_df.iloc[0])[0], sc)
-
+        # Monotonic risk-level classification without non-monotonic role-tier overrides
         results = []
         for i, row in feature_df.iterrows():
             ml_score = float(final_scores[i])
@@ -308,19 +302,13 @@ class TraceNetXMLPipeline:
             level, action, mule_type = self.classify_risk(score, row)
             if g and g.get('role') in COORDINATOR_ROLES and score >= 50:
                 mule_type = "WILLING (knowing participant)"
-            if structured and g:
-                tier = ROLE_TIER.get(g['role'])
-                if tier is None and level in ("CRITICAL", "HIGH", "MEDIUM"):
-                    tier = "LOW"
-                if tier and tier in probe:
-                    level = tier
-                    action = self.classify_risk(probe[tier], row)[1]
             shap_explanation = self.get_shap_explanation(X_scaled[i:i+1])
 
             results.append({
                 'account_id': row['account_id'],
                 'risk_score': round(score, 2),
                 'ml_score': round(ml_score, 2),
+                'iso_score': round(float(iso_normalized[i]), 4),
                 'graph_score': g['score'] if g else None,
                 'role': g['role'] if g else None,
                 'risk_level': level,
@@ -337,16 +325,16 @@ class TraceNetXMLPipeline:
         return [dict(r) for r in out]
 
     def classify_risk(self, score, features):
-        # Graduated 5-level response system
-        if score >= 70:
+        # Monotonic 5-level response bands aligned with evaluate_decision (40 / 75)
+        if score >= 75:
             level = "CRITICAL"
-            action = "Immediate freeze + STR filing + ED/CBI referral"
+            action = "Hold transaction & escalate for human compliance review"
         elif score >= 55:
             level = "HIGH"
-            action = "Account freeze + investigation + police referral"
-        elif score >= 50:
+            action = "Step-up verification + investigator review"
+        elif score >= 40:
             level = "MEDIUM"
-            action = "Enhanced monitoring + bank outreach + customer interview"
+            action = "Step-up verification + enhanced monitoring"
         elif score >= 30:
             level = "LOW"
             action = "Watch list + periodic review"

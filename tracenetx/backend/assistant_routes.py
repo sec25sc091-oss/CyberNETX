@@ -3,13 +3,14 @@
 Uses thread-safe in-memory watchlist and disposition stores so tests and
 deployments work with zero external Redis/Neo4j dependency.
 """
+import math
 import os
 import secrets
 import time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from state_store import get_state_store
 
@@ -51,6 +52,18 @@ class AssistantAnalyzeRequest(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
     risk_tolerance: Literal["strict", "standard", "relaxed"] = "standard"
 
+    @field_validator("payload")
+    @classmethod
+    def _validate_payload_amount(cls, v: dict[str, Any]) -> dict[str, Any]:
+        if "amount" in v and v["amount"] is not None:
+            try:
+                amt = float(v["amount"])
+            except (TypeError, ValueError) as e:
+                raise ValueError("payload.amount must be a valid finite number") from e
+            if not math.isfinite(amt) or amt <= 0:
+                raise ValueError("payload.amount must be > 0")
+        return v
+
 
 class InvestigateRequest(BaseModel):
     source: str = Field(min_length=1)
@@ -78,7 +91,9 @@ def _apply_context_policy(
     receiver_rec: dict[str, Any] | None,
     wl_hit: dict[str, Any] | None,
     rationale: list[str],
-) -> tuple[float, float, float, list[str]]:
+    known_pair: bool = False,
+    is_verified_merchant_hub: bool = False,
+) -> tuple[float, float, float, list[str], float]:
     """Apply context_type-specific risk adjustments, thresholds, and signal families."""
     ctx = context_type.strip().lower()
     applied: list[str] = []
@@ -95,12 +110,15 @@ def _apply_context_policy(
         hold_threshold = max(55.0, hold_threshold - 10.0)
         if amount >= 25000:
             applied.append("high_value_amount_escalation")
-            risk_score = min(100.0, risk_score + 18.0)
+            risk_score = min(100.0, risk_score + 26.0)
             rationale.append(f"High-value transfer safeguard triggered for amount {amount:.2f}.")
     elif ctx == "known_trusted_recipient":
         if wl_hit or len(signal_families) >= 2:
             applied.append("trusted_relationship_overridden_by_risk_signals")
             rationale.append("Trusted-recipient dampening bypassed due to active watchlist or multi-family risk signals.")
+        elif not known_pair:
+            applied.append("trusted_relationship_not_verified_in_ledger")
+            rationale.append("Caller claimed trusted recipient, but no prior clean relationship exists in active ledger.")
         else:
             applied.append("trusted_relationship_dampening")
             risk_score = max(0.0, risk_score * 0.55 - 8.0)
@@ -108,7 +126,7 @@ def _apply_context_policy(
             hold_threshold += 10.0
             if risk_score < verify_threshold and signal_families == ["ml_behavioral_risk"]:
                 signal_families.clear()
-            rationale.append("Established trusted-recipient relationship reduced baseline friction.")
+            rationale.append("Established trusted-recipient relationship verified in ledger reduced baseline friction.")
     elif ctx == "suspicious_recipient":
         applied.append("suspicious_recipient_escalation")
         signal_families.append("suspicious_recipient")
@@ -130,10 +148,13 @@ def _apply_context_policy(
             signal_families.append("merchant_shell_risk")
             risk_score = min(100.0, risk_score + 12.0)
             rationale.append("Merchant evaluation detected shell/mule structural flags or watchlist hit.")
-        else:
+        elif is_verified_merchant_hub:
             applied.append("merchant_hub_false_positive_guard")
             risk_score = min(68.0, max(0.0, risk_score * 0.70))
-            rationale.append("Legitimate merchant hub safeguard: high fan-in damped without rapid pass-through/watchlist corroboration.")
+            rationale.append("Legitimate merchant hub safeguard: verified hub fan-in damped without pass-through/watchlist corroboration.")
+        else:
+            applied.append("merchant_hub_unverified")
+            rationale.append("Merchant context claimed without verified hub history in ledger; baseline risk retained.")
     else:
         applied.append("standard_baseline_evaluation")
 
@@ -193,12 +214,13 @@ def assistant_analyze(
 ):
     """Context-aware dynamic fraud assistant with >=2 signal-family HOLD policy and server-side privilege separation."""
     t0 = time.perf_counter()
-    from scoring import _load_scores, decide
+    from scoring import _load_ledger_stats, _load_scores, decide, evaluate_decision
 
     store = get_state_store()
     is_privileged = _is_authenticated_request(x_api_key) and req.user_role in {"investigator", "compliance_officer"}
 
     scores = _load_scores()
+    ledger_stats = _load_ledger_stats()
     sender_id = str(req.payload.get("sender_id", "") or "")
     receiver_id = str(req.payload.get("receiver_id", "") or req.payload.get("account_id", "") or "")
     receiver_upi = str(req.payload.get("receiver_upi", "") or "")
@@ -209,8 +231,7 @@ def assistant_analyze(
     base = decide(sender_rec, receiver_rec, amount)
 
     risk_score = float(base["risk_score"])
-    signal_families: list[str] = []
-
+    signal_families = list(base.get("signal_families", []))
     if risk_score >= 40:
         signal_families.append("ml_behavioral_risk")
     if base.get("reasons") and (
@@ -228,11 +249,20 @@ def assistant_analyze(
     )
     if wl_hit:
         signal_families.append("shieldnetx_watchlist")
-        risk_score = max(risk_score, float(wl_hit.get("threat_score", 75)))
+        threat = float(wl_hit.get("threat_score", 75))
+        risk_score = max(risk_score, threat)
+        if threat >= 75.0 or wl_hit.get("confirmed_fraud"):
+            signal_families.append("ml_behavioral_risk")
 
-    hold_threshold = 60.0 if req.risk_tolerance == "strict" else (80.0 if req.risk_tolerance == "relaxed" else 70.0)
+    hold_threshold = 65.0 if req.risk_tolerance == "strict" else (85.0 if req.risk_tolerance == "relaxed" else 75.0)
     verify_threshold = 30.0 if req.risk_tolerance == "strict" else (50.0 if req.risk_tolerance == "relaxed" else 40.0)
     rationale = list(base.get("reasons", []))
+
+    known_pair = (sender_id, receiver_id) in ledger_stats.get("known_pairs", set())
+    is_verified_merchant_hub = (
+        receiver_id in ledger_stats.get("merchant_hubs", set())
+        or str((receiver_rec or {}).get("role", "") or "").upper() == "LEGIT_MERCHANT"
+    )
 
     risk_score, hold_threshold, verify_threshold, context_applied, score_delta = _apply_context_policy(
         req.context_type,
@@ -245,6 +275,8 @@ def assistant_analyze(
         receiver_rec,
         wl_hit,
         rationale,
+        known_pair=known_pair,
+        is_verified_merchant_hub=is_verified_merchant_hub,
     )
 
     signal_families = list(dict.fromkeys(signal_families))
@@ -254,12 +286,13 @@ def assistant_analyze(
         decision = "VERIFY" if risk_score >= verify_threshold else "ALLOW"
     elif req.context_type == "first_time_account" and len(signal_families) <= 1 and not wl_hit:
         decision = "VERIFY" if (risk_score >= verify_threshold or len(signal_families) >= 1) else "ALLOW"
-    elif risk_score >= hold_threshold and len(signal_families) >= 2:
-        decision = "HOLD"
-    elif risk_score >= verify_threshold or len(signal_families) >= 1:
-        decision = "VERIFY"
     else:
-        decision = "ALLOW"
+        decision = evaluate_decision(
+            risk_score,
+            signal_families,
+            verify_threshold=verify_threshold,
+            hold_threshold=hold_threshold,
+        )
 
     recommended_action = _tailor_recommended_action(decision, req.user_role)
 

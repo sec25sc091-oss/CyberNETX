@@ -52,7 +52,7 @@ def test_real_validation_bank_grade_metrics_and_reproducibility(monkeypatch):
     monkeypatch.setattr(real_validation, "_cached_result", None)
     r2 = real_validation.run_real_validation(force_refresh=True)
 
-    assert r1["dataset_provenance"] == "public_reproducible_benchmark"
+    assert r1["dataset_provenance"] == "reproducible_synthetic_simulator_benchmark"
     assert set(r1["provenance_tiers"].keys()) == {
         "private_boi_dataset",
         "bundled_synthetic_workflow",

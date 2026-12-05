@@ -44,11 +44,12 @@ def run_demo() -> None:
     chain_resp = client.get("/intelligence/reverse-chain/DEALER1")
     chain_resp.raise_for_status()
     chain_data = chain_resp.json()
+    reverse_chains = chain_data.get("reverse_chains", [])
     print(json.dumps({
-        "target": chain_data.get("target_account", "DEALER1"),
+        "target": chain_data.get("target", chain_data.get("target_account", "DEALER1")),
         "bounds": chain_data.get("bounds"),
-        "chains_found": len(chain_data.get("chains", [])),
-        "sample_chain": (chain_data.get("chains") or [None])[0],
+        "chains_found": len(reverse_chains),
+        "sample_chain": reverse_chains[0] if reverse_chains else None,
     }, indent=2))
 
     print("\n=== STEP 4: Explainable Reasons (TreeSHAP / Behavioral Drivers) ===")

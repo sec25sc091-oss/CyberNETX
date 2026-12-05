@@ -57,45 +57,31 @@ def _resolve_dataset_path(csv_path: str | None = None) -> str | None:
 
 
 def _build_bundled_benchmark_dataset(pipe: TraceNetXMLPipeline, random_state: int = 42):
-    """Build a deterministic, realistic-prevalence (~2% fraud) benchmark from tracked transactions.csv."""
-    tx_df = pd.read_csv(DEFAULT_TRANSACTIONS_PATH)
-    feats_df = pipe.engineer_features(tx_df)
-    feature_cols = pipe.FINALIZED_FEATURES
+    """Build a deterministic, realistic-prevalence benchmark using simulator.py + exact engineered features."""
+    from features import BEHAVIOURAL, STRUCTURAL, build_features
+    from simulator import simulate
 
+    tx_df, comp_df, truth_df = simulate(seed=random_state, evasion=0.5)
+    feats_df = build_features(tx_df, comp_df)
+    scorable_truth = truth_df[
+        (truth_df["role"] != "VICTIM") & (~truth_df["account_id"].str.startswith("SETTLE_"))
+    ][["account_id", "is_mule"]].drop_duplicates("account_id")
+
+    merged = feats_df.merge(scorable_truth, on="account_id", how="inner").reset_index(drop=True)
+    # Keep realistic imbalanced prevalence (~2.5-4%): keep all negatives and sample 25 positives deterministically
     rng = np.random.default_rng(random_state)
-    base_X = pd.DataFrame(0.0, index=feats_df.index, columns=feature_cols)
-    for col in feature_cols:
-        if col in feats_df.columns:
-            base_X[col] = pd.to_numeric(feats_df[col], errors="coerce").fillna(0.0)
+    neg_df = merged[merged["is_mule"] == 0].reset_index(drop=True)
+    pos_df = merged[merged["is_mule"] == 1].reset_index(drop=True)
+    if len(pos_df) > 30:
+        keep_pos_idx = rng.choice(len(pos_df), size=30, replace=False)
+        pos_df = pos_df.iloc[keep_pos_idx].reset_index(drop=True)
 
-    is_pos_seed = (
-        feats_df["account_id"].astype(str).str.contains("CRIMINAL|DEALER|MULE|SHELL|HAWALA|CRYPTO", regex=True)
-        | (feats_df.get("pass_through_ratio", pd.Series(0.0, index=feats_df.index)) >= 0.85)
-    ).to_numpy()
-    pos_rows = base_X[is_pos_seed].reset_index(drop=True)
-    neg_rows = base_X[~is_pos_seed].reset_index(drop=True)
-    if len(pos_rows) == 0:
-        pos_rows = base_X.iloc[:2].reset_index(drop=True)
-    if len(neg_rows) == 0:
-        neg_rows = base_X.iloc[2:].reset_index(drop=True)
-
-    # Realistic ~2.5% prevalence: 585 normal accounts + 15 fraud accounts = 600 unique accounts
-    n_pos, n_neg = 15, 585
-    pos_std = pos_rows.std().replace(0, 1.0)
-    neg_std = neg_rows.std().replace(0, 1.0)
-
-    pos_samples = pos_rows.iloc[rng.integers(0, len(pos_rows), size=n_pos)].reset_index(drop=True)
-    pos_samples = (pos_samples + rng.normal(0.0, 0.06, size=pos_samples.shape) * pos_std.values).clip(lower=0.0)
-
-    neg_samples = neg_rows.iloc[rng.integers(0, len(neg_rows), size=n_neg)].reset_index(drop=True)
-    neg_samples = (neg_samples + rng.normal(0.0, 0.06, size=neg_samples.shape) * neg_std.values).clip(lower=0.0)
-
-    X_out = pd.concat([neg_samples, pos_samples], ignore_index=True)
-    y_out = pd.Series([0] * n_neg + [1] * n_pos, dtype=int)
-    groups = pd.Series([f"BENCH_ACCT_{i:04d}" for i in range(len(X_out))])
-
-    perm = rng.permutation(len(X_out))
-    return X_out.iloc[perm].reset_index(drop=True), y_out.iloc[perm].reset_index(drop=True), groups.iloc[perm].reset_index(drop=True)
+    bench_df = pd.concat([neg_df, pos_df], ignore_index=True).sample(frac=1.0, random_state=random_state).reset_index(drop=True)
+    feature_cols = [c for c in (BEHAVIOURAL + STRUCTURAL) if c in bench_df.columns]
+    X_out = bench_df[feature_cols].apply(pd.to_numeric, errors="coerce").fillna(0.0).reset_index(drop=True)
+    y_out = bench_df["is_mule"].astype(int).reset_index(drop=True)
+    groups = bench_df["account_id"].astype(str).reset_index(drop=True)
+    return X_out, y_out, groups, feature_cols
 
 
 def _expected_calibration_error(y_true, y_proba, n_bins=10):
@@ -360,10 +346,10 @@ def run_real_validation(csv_path=None, force_refresh=False):
         dataset_source = "Bank of India CyberShield Hackathon 2026 — private official dataset"
         total_features_provided = 3924
     else:
-        X, y, groups = _build_bundled_benchmark_dataset(pipe)
+        X, y, groups, feature_cols = _build_bundled_benchmark_dataset(pipe)
         df = X
-        dataset_provenance = "public_reproducible_benchmark"
-        dataset_source = "Deterministic realistic-prevalence (~2.5%) benchmark derived from tracked transactions.csv (seed=42)"
+        dataset_provenance = "reproducible_synthetic_simulator_benchmark"
+        dataset_source = "Deterministic simulator.py benchmark with exact engineered features (seed=42)"
         total_features_provided = len(feature_cols)
 
     fold_results, oof_summary = _run_cv(X, y, return_oof=True, groups=groups, use_smote=True)
@@ -530,12 +516,12 @@ def run_real_validation(csv_path=None, force_refresh=False):
         "high_risk_freeze_tier": freeze_tier,
         "residual_leak_check": residual_leak_check,
         "note": (
-            "This validation runs on the real 9,082-account BOI dataset. The interactive "
-            "Spider Map / Intelligence / City Map views run on a separate, representative "
-            "demo network built to showcase graph intelligence capability -- the two are "
-            "intentionally separate because the real BOI dataset provides account-level "
-            "behavioral features only, not the sender/receiver relationship data needed "
-            "to render a transaction graph."
+            f"This validation runs on the private {len(df):,}-account BOI dataset ({int(y.sum())} confirmed mules). "
+            if dataset_provenance == "private_boi_dataset"
+            else f"This validation runs on the deterministic {len(df)}-account reproducible_synthetic_simulator_benchmark "
+                 f"({int(y.sum())} positive accounts, {round(float(y.mean() * 100), 2)}% prevalence) generated by simulator.py. "
+        ) + (
+            "The interactive Spider Map / Intelligence / City Map views run on the separate 21-account demo network."
         ),
     }
     return _cached_result
@@ -568,8 +554,8 @@ def run_nested_validation(csv_path=None):
         y = df[pipe.TARGET_COL]
         dataset_provenance = "private_boi_dataset"
     else:
-        X, y, _groups = _build_bundled_benchmark_dataset(pipe)
-        dataset_provenance = "public_reproducible_benchmark"
+        X, y, _groups, _cols = _build_bundled_benchmark_dataset(pipe)
+        dataset_provenance = "reproducible_synthetic_simulator_benchmark"
 
     outer_results = _run_nested_cv(X, y)
     aucs = [r["outer_auc_roc"] for r in outer_results]

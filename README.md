@@ -204,7 +204,7 @@ CyberNetX_Commit/
 
 ### Prerequisites
 * **Python 3.10+** and **Node.js 18+**
-* **Redis** and **Neo4j** are optional—both services automatically fall back to in-memory engines (`NetworkX` + local cache) so local runs and CI never break.
+* **Redis** *(Planned / Optional v3)* and **Neo4j** *(Optional)* — v2 uses SQLite (`state_store.py`) + in-memory cache + `NetworkX` fallback so local runs and CI work with zero external services.
 
 ### Step-by-Step Local Setup
 ```bash
@@ -231,7 +231,7 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 # 5. Start Investigator Workbench UI (:3002)
 cd tracenetx/frontend/tracenetx-ui
 npm install
-PORT=3002 npm start
+REACT_APP_API_URL=http://localhost:8001 PORT=3002 npm start
 ```
 
 ### 90-Second End-to-End Demo Walkthrough
@@ -245,8 +245,8 @@ PORT=3002 npm start
 ## 7. Validation, Datasets & Benchmarks
 
 ### Real-Data Offline Validation & Reproducible OOF Benchmark
-* **Private BOI CyberShield 2026 Dataset (`dataset_provenance = "private_boi_cybershield_2026"`):** The BOI CyberShield 2026 metrics (`0.93` AUPRC, `0.996` ROC-AUC, `0.97` precision, `0.81` recall across 9,082 real accounts / 81 confirmed mules, ~0.89% positive rate, 18 Bank-Finalized behavioral variables targeting `FRAUD_TGT`) come from a **private, non-bundled bank dataset** (`BOI_DATASET_PATH`) and **cannot be independently re-run from this public repository**.
-* **Bundled Reproducible Benchmark (`dataset_provenance = "reproducible_bundled_benchmark"`):** When `BOI_DATASET_PATH` is absent, `real_validation.py` (`GET /ml/real-data-validation`) automatically runs the identical leak-free **strict inner-fold out-of-fold (OOF) meta-blending** pipeline (`StandardScaler` + `SMOTE` fitted solely inside each inner/outer training split) on a deterministic bundled benchmark derived from tracked `transactions.csv` (`seed=42`), outputting `confusion_matrix`, sampled `pr_curve`, `auprc`, `roc_auc`, `precision`, `recall`, and `methodology_notes`. This proves the leak-free OOF stacking pipeline end-to-end and is **not** claimed as equivalent to live production bank accuracy:
+* **Private BOI CyberShield 2026 Dataset (`dataset_provenance = "private_boi_dataset"`):** The BOI CyberShield 2026 metrics (`0.93` AUPRC, `0.996` ROC-AUC, `0.97` precision, `0.81` recall across 9,082 real accounts / 81 confirmed mules, ~0.89% positive rate, 18 Bank-Finalized behavioral variables targeting `FRAUD_TGT`) come from a **private, non-bundled bank dataset** (`BOI_DATASET_PATH`) and **cannot be independently re-run from this public repository**.
+* **Bundled Reproducible Benchmark (`dataset_provenance = "public_reproducible_benchmark"`):** When `BOI_DATASET_PATH` is absent, `real_validation.py` (`GET /ml/real-data-validation`) automatically runs the identical leak-free **strict inner-fold out-of-fold (OOF) meta-blending** pipeline (`StandardScaler` + `SMOTE` fitted solely inside each inner/outer training split) on a deterministic ~2.5% prevalence benchmark derived from tracked `transactions.csv` (`seed=42`), outputting `confusion_matrix`, `false_positive_rate`, `brier_score`, 10-bin `calibration_error`, sampled `pr_curve`, `pr_auc`/`auprc`, `roc_auc`, `precision`, `recall`, `ablation_class_weight_vs_smote`, and `methodology_notes`. This proves the leak-free OOF stacking pipeline end-to-end and is **not** claimed as equivalent to live production bank accuracy:
   ```bash
   cd tracenetx/backend
   python -c "import json; from real_validation import run_real_validation; print(json.dumps(run_real_validation(), indent=2))"
@@ -263,7 +263,7 @@ python benchmark.py
 
 ### Streaming & Multi-Hop Evaluation Discipline
 * **Synthetic Live Demo Network (Clearly Labeled):** `tracenetx/backend/transactions.csv` contains 21 accounts and 42 transactions converging on 1 dealer (ranked #1 at 98/100 ML risk purely from graph and behavioral structure). Used strictly for workflow demonstration—never conflated with real-world accuracy.
-* **Public Streaming Benchmarks (Local `data/`, Gitignored):** Supports leakage-safe chronological adapters for **PaySim** (`oldbalance*`/`newbalance*` simulator shortcuts explicitly stripped) and **IBM AMLworld HI-Small** (post-window tail leakage rows stripped) for Hot-Path latency and ablation benchmarking.
+* **Public Streaming Benchmarks (Planned — v3):** Planned chronological adapters for **PaySim** (`oldbalance*`/`newbalance*` simulator shortcuts stripped) and **IBM AMLworld HI-Small** (post-window tail leakage rows stripped) for large-scale streaming ablation.
 
 ---
 
@@ -284,7 +284,7 @@ pytest -v
 ruff check tracenetx/backend shieldnetx/sentinel-backend
 ```
 
-Test coverage includes **64 backend `pytest` tests (`82%` coverage)**, **2 `shieldnetx/sentinel-backend` tests**, **2 frontend Jest/RTL + `App.a11y.test.js` suites**, **`0` `ruff` errors**, **`0` `bandit` Medium/High issues**, and clean **`CI=true npm run build`**:
+Test coverage includes **83+ backend `pytest` tests (`83%` coverage)**, **2 `shieldnetx/sentinel-backend` tests**, **2 frontend Jest/RTL + `App.a11y.test.js` suites**, **`0` `ruff` errors**, **`0` `bandit` Medium/High issues**, and clean **`CI=true npm run build`**:
 * **API Contracts:** `/health`, `POST /api/score` (`6.128 ms` avg / `9.182 ms` p99 at `N=200` via `benchmark.py`), `GET /alerts`, `POST /api/investigate`, `POST /api/v1/assistant/analyze`, `POST /api/v1/feedback`.
 * **Policy & Latency:** Verifies $<50\text{ ms}$ Hot-Path scoring, live `POST /api/v1/feedback` adaptation, and the $\ge 2$ signal-family corroboration rule for `HOLD` vs. `VERIFY`.
 * **Bounded Graph & Offline Fallback:** Verifies 1–4 hop temporal bounds ($\Delta t \le 60\text{ min}$, $\pm 15\%$ band, degree cap $\le 30$), FRAUDAR hub damping, and NetworkX fallback when Neo4j is stopped.

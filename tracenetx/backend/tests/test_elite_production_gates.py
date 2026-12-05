@@ -159,3 +159,37 @@ def test_shieldnetx_to_tracenetx_e2e_flow(monkeypatch):
     b3 = r3.json()
     assert b3["decision"] == "HOLD"
     assert "evidence_refs" in b3
+
+
+def test_phase1_evidence_disclaimer_dotenv_demo_and_validation_note(monkeypatch, capsys):
+    """Verify non-FIR investigative-lead disclaimer, demo_flow reverse_chains, and real_validation note."""
+    from fastapi.testclient import TestClient
+
+    import demo_flow
+    import real_validation
+    from response_engine import response_engine
+
+    # 1. ResponseEngine disclaimer: no 'certified AI system' or 'suitable for FIR filing'
+    custody = response_engine.build_chain_of_custody("DEALER1", {"reverse_chain": {"reverse_chains": []}})
+    notice = custody["legal_admissibility"].lower()
+    assert "certified ai system" not in notice
+    assert "suitable for fir filing" not in notice
+    assert "investigative lead" in notice
+    assert "human" in notice
+
+    # 2. main.py loads dotenv
+    assert hasattr(main, "load_dotenv")
+
+    # 3. demo_flow reads 'reverse_chains' cleanly
+    demo_flow.run_demo()
+    out = capsys.readouterr().out
+    assert "STEP 3" in out
+    assert "chains_found" in out
+
+    # 4. real_validation.py note reports actual dataset used (not hardcoded 9,082 BOI when offline)
+    monkeypatch.setattr(real_validation, "_resolve_dataset_path", lambda csv_path=None: None)
+    monkeypatch.setattr(real_validation, "_cached_result", None)
+    res = real_validation.run_real_validation(force_refresh=True)
+    assert "9,082" not in res["note"]
+    assert "reproducible_synthetic_simulator_benchmark" in res["note"].lower()
+    assert TestClient(main.app).get("/health").status_code == 200

@@ -4,7 +4,10 @@ import time
 import uuid
 from collections import defaultdict, deque
 
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
+
+load_dotenv()
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -653,21 +656,35 @@ def generate_evidence(account_id: str):
     tx_col = "tx_id" if "tx_id" in df.columns else ("transaction_id" if "transaction_id" in df.columns else None)
     ledger_tx_ids: set[str] = set()
     ledger_transactions: dict[str, dict] = {}
-    if tx_col:
-        for _, row in df.iterrows():
-            tid = str(row[tx_col])
-            ledger_tx_ids.add(tid)
-            ledger_transactions[tid] = {
-                "amount": float(row.get("amount", 0.0) or 0.0),
-                "timestamp": str(row.get("timestamp", "")),
-                "sender_id": str(row.get("sender_id", "")),
-                "receiver_id": str(row.get("receiver_id", "")),
-                "upi_id": str(row.get("upi_id") or row.get("receiver_upi") or ""),
-            }
+    cited_transactions: list[dict] = []
+    for row_idx, row in df.iterrows():
+        tid = str(row[tx_col]) if tx_col and row.get(tx_col) else f"TX-{int(row_idx) + 1:05d}"
+        s_val = str(row.get("sender_id", ""))
+        r_val = str(row.get("receiver_id", ""))
+        amt_val = float(row.get("amount", 0.0) or 0.0)
+        ts_val = str(row.get("timestamp", ""))
+        upi_val = str(row.get("upi_id") or row.get("receiver_upi") or "")
+        ledger_tx_ids.add(tid)
+        tx_entry = {
+            "tx_id": tid,
+            "sender_id": s_val,
+            "receiver_id": r_val,
+            "amount": amt_val,
+            "timestamp": ts_val,
+        }
+        if upi_val:
+            tx_entry["upi_id"] = upi_val
+        ledger_transactions[tid] = tx_entry
+        if s_val == account_id or r_val == account_id:
+            cited_transactions.append(dict(tx_entry))
+
     ledger_upi_ids: set[str] = set()
     for upi_col in ("upi_id", "receiver_upi", "sender_upi"):
         if upi_col in df.columns:
             ledger_upi_ids.update(df[upi_col].dropna().astype(str).tolist())
+
+    package["cited_transactions"] = cited_transactions
+    package["cited_total_amount"] = round(sum(t["amount"] for t in cited_transactions), 2)
     package["verification"] = verify_evidence(
         package,
         ledger_tx_ids,
@@ -776,10 +793,10 @@ def get_city_flows():
             "transfer_type": f["transfer_type"]
         })
     
-    # Inject hawala city flows (city map only, not spider map)
+    # Synthetic demo seed flows (only injected for the default demo CSV, clearly labeled)
     if dataset_manager.get_active_id() == "demo":
         hawala_flows = [
-            {"from_city": "Mumbai", "to_city": "Delhi", "total_amount": 195000, "transactions": [{"sender": "HAWALA_AGENT1", "receiver": "DEALER_DELHI1", "amount": 195000, "timestamp": "2024-01-16 10:00:00", "transfer_type": "SUSPECTED_CASH"}]},
+            {"from_city": "Mumbai", "to_city": "Delhi", "total_amount": 195000, "synthetic_demo_seed": True, "transactions": [{"sender": "HAWALA_AGENT1", "receiver": "DEALER_DELHI1", "amount": 195000, "timestamp": "2024-01-16 10:00:00", "transfer_type": "SUSPECTED_CASH"}]},
             {"from_city": "Chennai", "to_city": "Mumbai", "total_amount": 210000, "transactions": [{"sender": "HAWALA_AGENT2", "receiver": "DEALER_MUM1", "amount": 210000, "timestamp": "2024-01-16 11:00:00", "transfer_type": "SUSPECTED_CASH"}]},
             {"from_city": "Hyderabad", "to_city": "Bangalore", "total_amount": 188000, "transactions": [{"sender": "HAWALA_AGENT3", "receiver": "DEALER_BLR1", "amount": 188000, "timestamp": "2024-01-16 11:30:00", "transfer_type": "SUSPECTED_CASH"}]},
             {"from_city": "Kolkata", "to_city": "Delhi", "total_amount": 165000, "transactions": [{"sender": "HAWALA_AGENT4", "receiver": "DEALER_DEL2", "amount": 165000, "timestamp": "2024-01-16 12:00:00", "transfer_type": "SUSPECTED_CASH"}]},
