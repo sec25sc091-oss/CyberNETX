@@ -23,13 +23,12 @@ function isOfficialBankDomain(rawUrl) {
 }
 
 const WHITELIST = [
-  "localhost:3000", "localhost:9001", "localhost:7000",
+  "localhost:3000", "localhost:9001",
   "localhost:5500", "localhost:8001", "localhost:8000",
   "chrome://", "chrome-extension://", "about:"
 ];
 
 const INSTANT_BLOCK = [
-  "localhost:8080",
   "testsafebrowsing.appspot.com",
   "phishing", "malware"
 ];

@@ -221,6 +221,7 @@
     #stolen-data { grid-template-columns: 1fr; }
     .topbar .meta { display: none; }
   }
+  button.proceed { background: none; border: 0; font: inherit; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -263,34 +264,18 @@
       </div>
     </section>
 
-    <section class="stolen-box">
-      <div class="stolen-title">EXPOSURE PREVIEW &mdash; WHAT THE ATTACKER ALMOST TOOK</div>
-      <div class="stolen-sub">This data would have been sent silently to the attacker's server.</div>
-      <div id="stolen-data"></div>
-    </section>
-
     <div class="safe-banner">
       <svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="9.5"/><path d="M8 12.4l2.7 2.7L16 9.5"/>
       </svg>
-      <div>You were never at risk. ShieldNetX blocked the connection before a single byte loaded.</div>
+      <div>ShieldNetX blocked this page. If you already paid or shared details, call 1930 now.</div>
     </div>
 
     <div class="actions">
-      <button id="report-btn">REPORT THIS ATTACK TO CERT-IN INDIA</button>
-      <div class="proceed" id="proceed-btn">[ proceed to dangerous site anyway ]</div>
+      <button id="report-btn">REPORT AT CYBERCRIME.GOV.IN (HELPLINE 1930)</button>
+      <button type="button" class="proceed" id="proceed-btn">[ proceed to dangerous site anyway ]</button>
     </div>
   </main>
-
-  <div id="report-modal">
-    <div class="modal-box" id="modal-inner">
-      <div class="modal-icon" id="modal-icon"></div>
-      <div class="modal-title" id="modal-title">Filing Report</div>
-      <div id="modal-status">Connecting to CERT-In servers...</div>
-      <div id="modal-details"></div>
-      <button id="close-btn" style="display:none">CLOSE</button>
-    </div>
-  </div>
 
   <script src="blocked.js"></script>
 </body>

@@ -43,97 +43,11 @@ document.getElementById("incident-ts").textContent =
   })(start);
 })();
 
-// ---------- exposure preview ----------
-function getBrowser() {
-  const ua = navigator.userAgent;
-  if (ua.includes("Firefox")) return "Mozilla Firefox";
-  if (ua.includes("Edg/")) return "Microsoft Edge";
-  if (ua.includes("Chrome")) return "Google Chrome";
-  if (ua.includes("Safari")) return "Safari";
-  return "Unknown Browser";
-}
-
-const stolenData = {
-  ip: "Fetching...",
-  browser: getBrowser(),
-  screen: screen.width + "x" + screen.height,
-  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  cookies: document.cookie || "None",
-  cores: navigator.hardwareConcurrency + " CPU cores",
-  memory: (navigator.deviceMemory || "?") + "GB RAM",
-};
-
-function renderStolenData() {
-  document.getElementById("stolen-data").innerHTML = `
-    <div class="stolen-item red animate">
-      <div class="stolen-label">IP ADDRESS</div>
-      <div class="stolen-value">${esc(stolenData.ip)}</div>
-    </div>
-    <div class="stolen-item animate" style="animation-delay:0.1s">
-      <div class="stolen-label">BROWSER</div>
-      <div class="stolen-value">${esc(stolenData.browser)}</div>
-    </div>
-    <div class="stolen-item animate" style="animation-delay:0.2s">
-      <div class="stolen-label">TIMEZONE</div>
-      <div class="stolen-value">${esc(stolenData.timezone)}</div>
-    </div>
-    <div class="stolen-item animate" style="animation-delay:0.3s">
-      <div class="stolen-label">SCREEN &amp; SYSTEM</div>
-      <div class="stolen-value">${esc(stolenData.screen)} &bull; ${esc(stolenData.cores)}</div>
-    </div>
-  `;
-}
-
-renderStolenData();
-fetch("https://api.ipify.org?format=json")
-  .then(r => r.json())
-  .then(data => { stolenData.ip = data.ip; renderStolenData(); })
-  .catch(() => { stolenData.ip = "127.0.0.1"; renderStolenData(); });
-
-// ---------- report flow ----------
+// ---------- report guidance ----------
+// The extension cannot file a report itself, so it sends the user to the official portal.
 function reportAttack() {
-  const btn = document.getElementById("report-btn");
-  const modal = document.getElementById("report-modal");
-
-  btn.disabled = true;
-  btn.textContent = "FILING REPORT...";
-  modal.style.display = "flex";
-
-  const steps = [
-    { text: "> Analyzing attack signature...", delay: 0 },
-    { text: "> Connecting to CERT-In servers...", delay: 1200 },
-    { text: "> Compiling threat intelligence...", delay: 2400 },
-    { text: "> Encrypting report data...", delay: 3600 },
-    { text: "> Submitting to CERT-In India...", delay: 4800 },
-    { text: "> Report filed successfully", delay: 6000, final: true },
-  ];
-
-  steps.forEach(step => {
-    setTimeout(() => {
-      document.getElementById("modal-status").textContent = step.text;
-      if (step.final) setTimeout(showSuccess, 800);
-    }, step.delay);
-  });
+  window.open("https://cybercrime.gov.in/", "_blank", "noopener,noreferrer");
 }
-
-function showSuccess() {
-  document.getElementById("modal-icon").classList.add("done");
-  document.getElementById("modal-title").textContent = "Report Filed";
-  document.getElementById("modal-status").textContent = "";
-  document.getElementById("modal-details").innerHTML = `
-    <div class="report-detail"><span>Report ID</span><span>CERT-IN-2026-${Math.floor(Math.random() * 99999)}</span></div>
-    <div class="report-detail"><span>Submitted to</span><span>CERT-In India</span></div>
-    <div class="report-detail"><span>Threat level</span><span style="color:#ff3b5c">${esc(level)}</span></div>
-    <div class="report-detail"><span>Attacker IP</span><span>Logged &amp; traced</span></div>
-    <div class="report-detail"><span>Status</span><span style="color:#2dffa8">Under investigation</span></div>
-    <p style="font-size:12px;color:#6c8296;margin-top:16px;line-height:1.6">Authorities have been notified. The attacker's infrastructure is being traced.</p>
-  `;
-  document.getElementById("close-btn").style.display = "block";
-}
-
-document.getElementById("close-btn").addEventListener("click", () => {
-  document.getElementById("report-modal").style.display = "none";
-});
 
 function proceed() {
   if (!confirm("This link is dangerous. Are you absolutely sure?")) return;

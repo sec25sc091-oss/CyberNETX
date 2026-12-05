@@ -1,6 +1,6 @@
 # CyberNetX (`ShieldNetX` + `TraceNetX`) — Intelligent Financial Fraud & Risk Detection Network
 
-[![CI](https://github.com/learnfast12/CyberNetX_Commit/actions/workflows/ci.yml/badge.svg)](https://github.com/learnfast12/CyberNetX_Commit/actions/workflows/ci.yml)
+[![CI](https://github.com/sec25sc091-oss/CyberNETX/actions/workflows/ci.yml/badge.svg)](https://github.com/sec25sc091-oss/CyberNETX/actions/workflows/ci.yml)
 [![Accessibility](https://img.shields.io/badge/UI-WCAG%202.1%20AA-purple)](#9-security-privacy--accessibility)
 
 **Chosen Vertical:** FinTech & Business Innovation — *PS-FIN-03: Build an Intelligent Financial Fraud & Risk Detection Network*  
@@ -162,7 +162,7 @@ Multi-rail transaction normalization spans **payment gateways, wallets, banking 
 ## 5. Repository Structure
 
 ```text
-CyberNetX_Commit/
+CyberNETX/
 ├── .env.example                          # Placeholder environment config (zero secrets)
 ├── .gitignore                            # Excludes data/, artifacts/*.joblib, .env, *.bak, node_modules/
 ├── .github/workflows/                    # Automated CI (pytest + lint on push to main)
@@ -178,7 +178,6 @@ CyberNetX_Commit/
 │   ├── malware-sandbox/                  # (:8005) Isolated URL/payload verdict proxy
 │   ├── apk-analysis/backend/             # (:8010) Gemini -> Ollama -> Rule fallback APK analyzer
 │   ├── shieldnetx-extension/             # Chrome MV3 pre-click link interceptor
-│   └── demo-phishing-page/               # Local simulated phishing page for live demo
 ├── tracenetx/
 │   ├── backend/                          # (:8001) Hot Path, Cold Path, ML, Graph & Evidence Verifier
 │   │   ├── main.py                       # FastAPI app & route definitions
@@ -206,8 +205,8 @@ CyberNetX_Commit/
 ### Step-by-Step Local Setup
 ```bash
 # 1. Clone the repository (single main branch)
-git clone https://github.com/learnfast12/CyberNetX_Commit.git
-cd CyberNetX_Commit
+git clone https://github.com/sec25sc091-oss/CyberNETX.git
+cd CyberNETX
 
 # 2. Configure environment variables
 cp .env.example .env
@@ -232,7 +231,7 @@ REACT_APP_API_URL=http://localhost:8001 PORT=3002 npm start
 ```
 
 ### 90-Second End-to-End Demo Walkthrough
-1. **Block Pre-Click (`ShieldNetX`):** Open a simulated phishing link in Chrome. `ShieldNetX` blocks it pre-click, alerts the opt-in guardian, and extracts the scammer's payee UPI ID.
+1. **Block Pre-Click (`ShieldNetX`):** Open a test link containing the word `phishing` in Chrome. `ShieldNetX` blocks it pre-click, alerts the opt-in guardian, and extracts the scammer's payee UPI ID.
 2. **Automatic Seed & Reverse Trace (`POST /api/investigate`):** `ShieldNetX` fires the payee seed to `TraceNetX`. `TraceNetX` runs the bounded 1–4 hop temporal tracer and surfaces the **#1 ranked dealer account**.
 3. **Live Herd-Immunity Block (`POST /api/score`):** Send a new transfer from a *different* victim (without ShieldNetX) to a mule in that ring—`TraceNetX` intercepts and returns `HOLD` in **$<50\text{ ms}$** with exact TreeSHAP reasons.
 4. **Verified Evidence & Feedback (`Act`):** Open the dealer case in the Investigator Workbench, verify the **`100% Verified`** badge on the STR/FIR package, and click **Confirm Fraud** (`POST /api/v1/feedback`) to lock the confirmed flag into Redis.
@@ -281,7 +280,7 @@ pytest -v
 ruff check tracenetx/backend shieldnetx/sentinel-backend
 ```
 
-Test coverage includes **93 backend `pytest` tests**, **2 `shieldnetx/sentinel-backend` tests**, **2 frontend Jest/RTL + `App.a11y.test.js` suites**, **`0` `ruff` errors**, **`0` `bandit` Medium/High issues**, and clean **`CI=true npm run build`**:
+Test coverage includes **93 backend `pytest` tests**, **9 `shieldnetx/sentinel-backend` tests**, **2 frontend Jest/RTL + `App.a11y.test.js` suites**, **`0` `ruff` errors**, **`0` `bandit` Medium/High issues**, and clean **`CI=true npm run build`**:
 * **API Contracts:** `/health`, `POST /api/score` (`6.128 ms` avg / `9.182 ms` p99 at `N=200` via `benchmark.py`), `GET /alerts`, `POST /api/investigate`, `POST /api/v1/assistant/analyze`, `POST /api/v1/feedback`.
 * **Policy & Latency:** Verifies $<50\text{ ms}$ Hot-Path scoring, live `POST /api/v1/feedback` adaptation, and the $\ge 2$ signal-family corroboration rule for `HOLD` vs. `VERIFY`.
 * **Bounded Graph & Offline Fallback:** Verifies 1–4 hop temporal bounds ($\Delta t \le 60\text{ min}$, $\pm 15\%$ band, degree cap $\le 30$), FRAUDAR hub damping, and NetworkX fallback when Neo4j is stopped.
