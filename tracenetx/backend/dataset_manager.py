@@ -52,12 +52,24 @@ class DatasetManager:
             }
 
     def validate_schema(self, df: pd.DataFrame):
+        if df.empty:
+            raise ValueError("Uploaded CSV contains zero transaction rows")
         missing = REQUIRED_COLUMNS - set(df.columns)
         if missing:
             raise ValueError(
                 f"Missing required columns: {sorted(missing)}. "
                 f"Required: {sorted(REQUIRED_COLUMNS)}"
             )
+        for col in ("sender_id", "receiver_id"):
+            if df[col].isna().any() or (df[col].astype(str).str.strip() == "").any():
+                raise ValueError(f"Malformed rows: '{col}' contains null or empty values")
+        amounts = pd.to_numeric(df["amount"], errors="coerce")
+        if amounts.isna().any() or (amounts < 0).any():
+            raise ValueError("Malformed rows: 'amount' must be non-negative numeric values")
+        try:
+            pd.to_datetime(df["timestamp"], errors="raise")
+        except Exception as e:
+            raise ValueError(f"Malformed rows: 'timestamp' must be valid datetimes ({e})") from e
 
     def normalize(self, df: pd.DataFrame) -> pd.DataFrame:
         for col, default in OPTIONAL_COLUMNS_DEFAULTS.items():

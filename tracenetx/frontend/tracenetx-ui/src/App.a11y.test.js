@@ -54,4 +54,13 @@ test("renders core WCAG 2.1 AA landmarks, single h1, and labeled controls", asyn
     const hasLabel = el.id && container.querySelector(`label[for="${el.id}"]`);
     expect(hasAria || Boolean(hasLabel)).toBe(true);
   });
+
+  // Verify every button has an accessible name and no clickable non-interactive divs exist
+  const buttons = container.querySelectorAll("button");
+  buttons.forEach((btn) => {
+    const name = (btn.getAttribute("aria-label") || btn.textContent || "").trim();
+    expect(name.length).toBeGreaterThan(0);
+  });
+  const clickableDivs = Array.from(container.querySelectorAll("div[onclick], span[onclick]"));
+  expect(clickableDivs.length).toBe(0);
 });

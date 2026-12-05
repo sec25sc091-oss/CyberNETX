@@ -4,7 +4,7 @@ import time
 import uuid
 from collections import defaultdict, deque
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -239,6 +239,21 @@ def health():
     return {"status": "ok" if NEO4J_STATE["up"] else "degraded", "neo4j": NEO4J_STATE["up"],
             "ml_trained": bool(getattr(ml_pipeline, "is_trained", False)),
             "dataset": dataset_manager.get_active_id()}
+
+
+@app.get("/ready")
+def ready():
+    """Readiness probe verifying active dataset and durable SQLite StateStore."""
+    from state_store import get_state_store
+
+    active_path = dataset_manager.get_active_path()
+    if not active_path or not os.path.exists(active_path):
+        raise HTTPException(status_code=503, detail="Active dataset unavailable")
+    try:
+        get_state_store().list_audit_log(limit=1)
+    except Exception as e:
+        raise HTTPException(status_code=503, detail="StateStore unavailable") from e
+    return {"status": "ready", "active_dataset": dataset_manager.get_active_id()}
 
 @app.get("/")
 def root():
@@ -530,13 +545,17 @@ def ml_analyze_account(account_id: str):
 # ── V2.0 GRAPH INTELLIGENCE ENDPOINTS ──────────────────────────────
 
 @app.get("/alerts")
-def get_alerts():
+def get_alerts(
+    limit: int = Query(default=4, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
     """Top highest-risk accounts, formatted for the live AlertSystem popup feed"""
     def _build():
         df = dataset_manager.get_active_df()
         results = ml_pipeline.predict(df)
         results.sort(key=lambda x: x['risk_score'], reverse=True)
-        top_risk = [r for r in results if r['risk_level'] in ('CRITICAL', 'HIGH')][:4]
+        top_risk = [r for r in results if r['risk_level'] in ('CRITICAL', 'HIGH')]
+        sliced = top_risk[offset: offset + limit]
         alerts = [
             {
                 "account_id": r['account_id'],
@@ -544,11 +563,11 @@ def get_alerts():
                 "score": r['risk_score'],
                 "flags": r.get('flags', [])
             }
-            for r in top_risk
+            for r in sliced
         ]
-        return {"alerts": alerts}
+        return {"alerts": alerts, "total": len(top_risk), "limit": limit, "offset": offset}
 
-    return _cached_response(f"alerts:{dataset_manager.get_active_id()}", _build)
+    return _cached_response(f"alerts:{dataset_manager.get_active_id()}:{limit}:{offset}", _build)
 
 @app.get("/ml/real-data-validation")
 def ml_real_data_validation():

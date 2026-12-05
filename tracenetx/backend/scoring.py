@@ -41,13 +41,19 @@ def _load_scores():
 def decide(sender, receiver, amount):
     s = float((sender or {}).get("risk_score", 0))
     r = float((receiver or {}).get("risk_score", 0))
-    top = max(s, r)
+    account_risk = max(s, r)
     flags = list((sender or {}).get("flags", [])) + list((receiver or {}).get("flags", []))
     both_elevated = s >= VERIFY_AT and r >= VERIFY_AT
+    confirmed_fraud = bool((sender or {}).get("confirmed_fraud") or (receiver or {}).get("confirmed_fraud"))
 
-    if top >= HOLD_AT and (both_elevated or flags):
+    # Separate transaction-level risk from static account-level risk for benign micro-transfers
+    tx_risk = account_risk
+    if amount <= 50 and not confirmed_fraud and not both_elevated and account_risk >= HOLD_AT:
+        tx_risk = 55.0
+
+    if tx_risk >= HOLD_AT and (both_elevated or flags):
         decision = "Hold"
-    elif top >= VERIFY_AT:
+    elif tx_risk >= VERIFY_AT:
         decision = "Verify"
     else:
         decision = "Allow"
@@ -59,10 +65,12 @@ def decide(sender, receiver, amount):
         if drv.get("shap_explanation"):
             reasons.append(str(drv["shap_explanation"]))
     reasons += [str(f) for f in flags]
+    if tx_risk < account_risk:
+        reasons.append("Transaction-level micro-amount safeguard: downgraded auto-Hold to Verify.")
     if not sender or not receiver:
         reasons.append("account with no history treated as neutral")
     signal_families = []
-    if top >= VERIFY_AT:
+    if tx_risk >= VERIFY_AT:
         signal_families.append("ml_behavioral_risk")
     if flags:
         signal_families.append("graph_behavioral_flags")
@@ -71,9 +79,11 @@ def decide(sender, receiver, amount):
 
     return {
         "decision": decision,
-        "risk_score": top,
-        "behavioral_score": float((drv or {}).get("ml_score", top)),
-        "anomaly_score": round(min(1.0, top / 100.0), 3),
+        "risk_score": round(tx_risk, 2),
+        "account_risk_score": round(account_risk, 2),
+        "tx_risk_score": round(tx_risk, 2),
+        "behavioral_score": float((drv or {}).get("ml_score", tx_risk)),
+        "anomaly_score": round(min(1.0, tx_risk / 100.0), 3),
         "ring_score": float((drv or {}).get("graph_score") or 0.0),
         "signal_families": signal_families,
         "driver": driver,

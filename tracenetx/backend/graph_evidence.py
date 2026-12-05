@@ -18,6 +18,7 @@ ROLE_EVIDENCE_WEIGHTS = {
     "COLLECTOR": 68.0,
     "MULE": 65.0,
     "LEGIT_MERCHANT": 10.0,
+    "PAYROLL": 10.0,
     "MERCHANT_HUB": 10.0,
     "VIP": 10.0,
     "NORMAL": 10.0,
@@ -41,6 +42,17 @@ def graph_evidence(df: pd.DataFrame) -> dict:
     vol = pd.Series({a: in_amt.get(a, 0) + out_amt.get(a, 0) for a in ids})
     vol_pct = vol.rank(pct=True) * 100
 
+    # Detect circular laundering cycles (A -> B -> C -> A)
+    adj: dict[str, set[str]] = {}
+    for s_id, r_id in zip(d["sender_id"], d["receiver_id"]):
+        adj.setdefault(str(s_id), set()).add(str(r_id))
+    cycle_nodes: set[str] = set()
+    for start in ids:
+        for n1 in adj.get(start, ()):
+            for n2 in adj.get(n1, ()):
+                if n2 == start or start in adj.get(n2, ()):
+                    cycle_nodes.update((start, n1, n2))
+
     out = {}
     for a in ids:
         i, o = in_amt.get(a, 0), out_amt.get(a, 0)
@@ -49,21 +61,23 @@ def graph_evidence(df: pd.DataFrame) -> dict:
         hub_damp = 1.0 / math.log(2.0 + di + do)
 
         s_pass = max(0.0, 1.0 - abs(1.0 - fwd) / 0.5) * 100.0 if di >= 2 else 0.0
-        s_source = 100.0 if di == 0 and do >= 2 else 0.0
+        s_source = 100.0 if di == 0 and do >= 2 and roles[a] != "PAYROLL" else 0.0
+        s_cycle = 90.0 if a in cycle_nodes else 0.0
         s_fan = min(max(di / 4.0, do / 6.0), 1.0) * 100.0 * min(1.0, hub_damp * 1.4)
 
         role_name = roles[a]
         s_role = ROLE_EVIDENCE_WEIGHTS.get(role_name, 15.0)
-        score = 0.25 * vol_pct[a] + 0.30 * max(s_pass, s_source) + 0.15 * s_fan + 0.30 * s_role
+        score = 0.25 * vol_pct[a] + 0.30 * max(s_pass, s_source, s_cycle) + 0.15 * s_fan + 0.30 * s_role
 
-        # Damp legitimate high-degree merchant hubs (high fan-in, low pass-through) via FRAUDAR
-        if role_name == "LEGIT_MERCHANT" or (di >= 4 and fwd <= 0.35):
+        # Damp legitimate high-degree merchant hubs and payroll distributors via FRAUDAR
+        if role_name in {"LEGIT_MERCHANT", "PAYROLL"} or (di >= 4 and fwd <= 0.35):
             score = score * hub_damp
 
         out[a] = {
             "score": round(float(score), 2),
             "role": role_name,
             "s_role": s_role,
+            "in_cycle": a in cycle_nodes,
             "hub_damping": round(float(hub_damp), 4),
         }
     return out

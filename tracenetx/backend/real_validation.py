@@ -148,7 +148,7 @@ def _fit_base_models(X_train_res, y_train_res, random_state=42):
     return xgb_model, lgb_model
 
 
-def _run_cv(X, y, n_splits=5, random_state=42, return_oof=False, groups=None):
+def _run_cv(X, y, n_splits=5, random_state=42, return_oof=False, groups=None, use_smote=True):
     """Group-aware Stratified K-Fold CV with strict inner OOF meta-blending and zero leakage."""
     if groups is not None:
         skf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
@@ -179,7 +179,7 @@ def _run_cv(X, y, n_splits=5, random_state=42, return_oof=False, groups=None):
             X_in_va = in_scaler.transform(X_in_va_raw)
 
             pos_count = int(y_in_tr.sum())
-            if pos_count >= 2:
+            if use_smote and pos_count >= 2:
                 in_smote = SMOTE(random_state=random_state, k_neighbors=min(5, pos_count - 1))
                 X_in_res, y_in_res = in_smote.fit_resample(X_in_tr, y_in_tr)
             else:
@@ -200,7 +200,7 @@ def _run_cv(X, y, n_splits=5, random_state=42, return_oof=False, groups=None):
         X_test = scaler.transform(X_test_raw)
 
         outer_pos = int(y_train.sum())
-        if outer_pos >= 2:
+        if use_smote and outer_pos >= 2:
             smote = SMOTE(random_state=random_state, k_neighbors=min(5, outer_pos - 1))
             X_train_res, y_train_res = smote.fit_resample(X_train, y_train)
         else:
@@ -366,7 +366,8 @@ def run_real_validation(csv_path=None, force_refresh=False):
         dataset_source = "Deterministic realistic-prevalence (~2.5%) benchmark derived from tracked transactions.csv (seed=42)"
         total_features_provided = len(feature_cols)
 
-    fold_results, oof_summary = _run_cv(X, y, return_oof=True, groups=groups)
+    fold_results, oof_summary = _run_cv(X, y, return_oof=True, groups=groups, use_smote=True)
+    _, oof_no_smote = _run_cv(X, y, return_oof=True, groups=groups, use_smote=False)
     aucs = [f["auc_roc"] for f in fold_results]
     auprcs = [f["auprc"] for f in fold_results]
     precisions = [f["precision"] for f in fold_results]
@@ -454,6 +455,18 @@ def run_real_validation(csv_path=None, force_refresh=False):
         "f1_score": oof_summary["f1_score"],
         "brier_score": oof_summary["brier_score"],
         "calibration_error": oof_summary["calibration_error"],
+        "ablation_class_weight_vs_smote": {
+            "smote_plus_class_weight": {
+                "pr_auc": oof_summary["pr_auc"],
+                "roc_auc": oof_summary["roc_auc"],
+                "brier_score": oof_summary["brier_score"],
+            },
+            "class_weight_only": {
+                "pr_auc": oof_no_smote["pr_auc"],
+                "roc_auc": oof_no_smote["roc_auc"],
+                "brier_score": oof_no_smote["brier_score"],
+            },
+        },
         "methodology_notes": oof_summary["methodology_notes"],
         "dataset": {
             "source": dataset_source,

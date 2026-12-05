@@ -16,14 +16,23 @@ def assign_roles(df: pd.DataFrame) -> dict:
     out_deg = d.groupby("sender_id")["receiver_id"].nunique().to_dict()
     in_deg = d.groupby("receiver_id")["sender_id"].nunique().to_dict()
     senders_of = d.groupby("receiver_id")["sender_id"].apply(set).to_dict()
+    receivers_of = d.groupby("sender_id")["receiver_id"].apply(set).to_dict()
 
     def fwd(a):
         i = in_amt.get(a, 0)
         return out_amt.get(a, 0) / i if i else 0
 
-    # CRIMINAL: pure origin of funds (nothing comes in), big fan-out, big volume
+    # PAYROLL: 1->many distributor whose recipients are terminal / non-forwarding
+    payroll_sources = {
+        a for a in ids
+        if in_deg.get(a, 0) <= 1 and out_deg.get(a, 0) >= 3
+        and (in_amt.get(a, 0) == 0 or fwd(a) <= 0.25)
+        and all(out_deg.get(r, 0) <= 1 and fwd(r) <= 0.5 for r in receivers_of.get(a, set()))
+    }
+
+    # CRIMINAL: pure origin of funds (nothing comes in), big fan-out, big volume (excluding payroll)
     med_out = statistics.median(out_amt.values()) if out_amt else 0
-    sources = {a for a in ids
+    sources = {a for a in ids - payroll_sources
                if in_deg.get(a, 0) == 0 and out_deg.get(a, 0) >= 2
                and out_amt.get(a, 0) >= 2 * med_out}
 
@@ -61,6 +70,8 @@ def assign_roles(df: pd.DataFrame) -> dict:
             roles[a] = "INTERMEDIARY"
         elif a in crypto:
             roles[a] = "CRYPTO"
+        elif a in payroll_sources or (di <= 1 and do >= 3 and (in_amt.get(a, 0) == 0 or f <= 0.25)):
+            roles[a] = "PAYROLL"
         elif di >= 4 and f <= 0.35:
             roles[a] = "LEGIT_MERCHANT"
         elif di <= 2 and do <= 2 and f < 0.70:
@@ -73,4 +84,4 @@ def assign_roles(df: pd.DataFrame) -> dict:
 def is_structured(roles: dict) -> bool:
     """True only for a layered network (3+ distinct non-mule/normal roles).
     Sparse datasets fall back to plain ML levels and risk-based layers."""
-    return len(set(roles.values()) - {"MULE", "NORMAL", "LEGIT_MERCHANT"}) >= 3
+    return len(set(roles.values()) - {"MULE", "NORMAL", "LEGIT_MERCHANT", "PAYROLL"}) >= 3

@@ -8,7 +8,30 @@ from neo4j.exceptions import DriverError, Neo4jError
 
 URI = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
 AUTH = (os.environ.get("NEO4J_USER", "neo4j"), os.environ.get("NEO4J_PASSWORD", ""))
+NEO4J_QUERY_TIMEOUT_MS = int(os.environ.get("NEO4J_QUERY_TIMEOUT_MS", "3000"))
 driver = GraphDatabase.driver(URI, auth=AUTH)
+
+
+def normalize_graph_payload(nodes: list[dict], edges: list[dict]) -> dict:
+    """Normalize Neo4j and NetworkX/pandas graph payloads to a consistent schema."""
+    norm_nodes = [
+        {
+            "id": str(n.get("id", "")),
+            "role": str(n.get("role", "NORMAL")),
+            "risk_score": float(n.get("risk_score", 0.0)),
+            "risk_level": str(n.get("risk_level", "LOW")),
+        }
+        for n in nodes
+    ]
+    norm_edges = [
+        {
+            "source": str(e.get("source", "")),
+            "target": str(e.get("target", "")),
+            "amount": float(e.get("amount", 0.0)),
+        }
+        for e in edges
+    ]
+    return {"nodes": norm_nodes, "edges": norm_edges}
 
 
 def _load_active_df() -> pd.DataFrame:
