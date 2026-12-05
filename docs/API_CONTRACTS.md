@@ -89,7 +89,7 @@ Evaluates user, transaction, or URL context and returns a structured risk decisi
 ```json
 {
   "user_role": "retail_customer",
-  "context_type": "payment_transfer",
+  "context_type": "standard_transfer",
   "risk_tolerance": "standard",
   "payload": {
     "sender_id": "ACC_102",

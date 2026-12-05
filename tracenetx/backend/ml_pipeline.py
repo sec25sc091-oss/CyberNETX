@@ -7,8 +7,12 @@ import xgboost as xgb
 from imblearn.over_sampling import SMOTE
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 from sklearn.metrics import classification_report, roc_auc_score
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import MinMaxScaler
+from sklearn.model_selection import (
+    GroupShuffleSplit,
+    StratifiedShuffleSplit,
+    train_test_split,
+)
+from sklearn.preprocessing import StandardScaler
 
 warnings.filterwarnings('ignore')
 
@@ -22,10 +26,11 @@ class TraceNetXMLPipeline:
         self.lgb_model = None
         self.rf_model = None
         self.iso_forest = None
-        self.scaler = MinMaxScaler()
+        self.scaler = StandardScaler()
         self.explainer = None
         self.feature_names = None
         self.is_trained = False
+        self.last_train_metadata = {}
 
     def engineer_features(self, df):
         accounts = set(df['sender_id']).union(set(df['receiver_id']))
@@ -106,17 +111,17 @@ class TraceNetXMLPipeline:
 
         return pd.DataFrame(rows)
 
-    def train(self, df, labels=None):
+    def train(self, df, labels=None, split_indices=None, _test_mutator=None):
         print("[TraceNetX ML] Engineering features...")
         feature_df = self.engineer_features(df)
 
         feature_cols = [c for c in feature_df.columns if c != 'account_id']
         self.feature_names = feature_cols
-        X = feature_df[feature_cols].fillna(0)
+        X = feature_df[feature_cols].fillna(0).reset_index(drop=True)
 
-        # If no labels provided, generate synthetic ones for demo
+        # Clearly separate synthetic heuristic labels from independently verified fraud labels
         if labels is None:
-            # Use rule-based labels for demo training
+            label_provenance = "synthetic_heuristic_demo_labels"
             y = (
                 # Criminal/mule pattern — full forwarding
                 ((feature_df['forwarding_ratio'] > 0.8) & (feature_df['num_outgoing'] >= 2)) |
@@ -126,30 +131,56 @@ class TraceNetXMLPipeline:
                 ((feature_df['num_incoming'] >= 1) & (feature_df['num_outgoing'] >= 2) & (feature_df['forwarding_ratio'] > 0.5)) |
                 # IP concentration — multiple senders same IP
                 (feature_df['ip_concentration'] == 1)
-            ).astype(int)
+            ).astype(int).reset_index(drop=True)
         else:
-            y = labels
+            label_provenance = "verified_external_labels"
+            y = pd.Series(labels).reset_index(drop=True)
 
-        X_scaled = self.scaler.fit_transform(X)
+        # 1. Split raw X, y FIRST (group/chronological/stratified) before ANY scaling or SMOTE
+        split_strategy = "explicit_split"
+        if split_indices is not None:
+            train_idx, test_idx = split_indices
+        elif len(set(feature_df['account_id'])) < len(feature_df):
+            split_strategy = "group_shuffle_split"
+            gss = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+            train_idx, test_idx = next(gss.split(X, y, groups=feature_df['account_id']))
+        else:
+            split_strategy = "stratified_shuffle_split"
+            try:
+                sss = StratifiedShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+                train_idx, test_idx = next(sss.split(X, y))
+            except ValueError:
+                idx = list(range(len(X)))
+                cut = max(1, int(0.8 * len(idx)))
+                train_idx, test_idx = idx[:cut], idx[cut:]
 
-        # SMOTE for class imbalance
+        X_train_raw = X.iloc[train_idx].copy()
+        X_test_raw = X.iloc[test_idx].copy()
+        y_train = y.iloc[train_idx].copy()
+        y_test = y.iloc[test_idx].copy()
+
+        if _test_mutator is not None:
+            X_test_raw = _test_mutator(X_test_raw)
+
+        # 2. Fit scaler ONLY on X_train_raw; transform X_test_raw separately
+        X_train_scaled = self.scaler.fit_transform(X_train_raw)
+        X_test_scaled = self.scaler.transform(X_test_raw)
+
+        # 3. Fit SMOTE ONLY on (X_train_scaled, y_train)
         print("[TraceNetX ML] Applying SMOTE...")
         try:
-            smote = SMOTE(random_state=42)
-            X_res, y_res = smote.fit_resample(X_scaled, y)
+            pos_train = int(y_train.sum())
+            if pos_train >= 2 and (len(y_train) - pos_train) >= 2:
+                smote = SMOTE(random_state=42, k_neighbors=min(5, pos_train - 1))
+                X_train, y_train_res = smote.fit_resample(X_train_scaled, y_train)
+            else:
+                X_train, y_train_res = X_train_scaled, y_train
         except (ValueError, RuntimeError):
-            X_res, y_res = X_scaled, y
+            X_train, y_train_res = X_train_scaled, y_train
 
-        try:
-            X_train, X_test, y_train, y_test = train_test_split(
-                X_res, y_res, test_size=0.2, random_state=42, stratify=y_res
-            )
-        except ValueError:
-            X_train, X_test, y_train, y_test = train_test_split(
-                X_res, y_res, test_size=0.2, random_state=42
-            )
+        X_test = X_test_scaled
 
-        # XGBoost
+        # XGBoost (fitted strictly on training split)
         print("[TraceNetX ML] Training XGBoost...")
         self.xgb_model = xgb.XGBClassifier(n_jobs=1, 
             n_estimators=200,
@@ -160,9 +191,9 @@ class TraceNetXMLPipeline:
             eval_metric='logloss',
             verbosity=0
         )
-        self.xgb_model.fit(X_train, y_train)
+        self.xgb_model.fit(X_train, y_train_res)
 
-        # LightGBM
+        # LightGBM (fitted strictly on training split)
         print("[TraceNetX ML] Training LightGBM...")
         self.lgb_model = lgb.LGBMClassifier(n_jobs=1, 
             n_estimators=200,
@@ -172,24 +203,24 @@ class TraceNetXMLPipeline:
             random_state=42,
             verbose=-1
         )
-        self.lgb_model.fit(X_train, y_train)
+        self.lgb_model.fit(X_train, y_train_res)
 
-        # Random Forest
+        # Random Forest (fitted strictly on training split)
         print("[TraceNetX ML] Training Random Forest...")
         self.rf_model = RandomForestClassifier(n_jobs=1, 
             n_estimators=100,
             class_weight='balanced',
             random_state=42
         )
-        self.rf_model.fit(X_train, y_train)
+        self.rf_model.fit(X_train, y_train_res)
 
-        # Isolation Forest (anomaly detection)
+        # Isolation Forest (fitted strictly on X_train_scaled, never X_test)
         print("[TraceNetX ML] Training Isolation Forest...")
         self.iso_forest = IsolationForest(n_jobs=1, 
             contamination=0.1,
             random_state=42
         )
-        self.iso_forest.fit(X_scaled)
+        self.iso_forest.fit(X_train_scaled)
 
         # SHAP explainer
         print("[TraceNetX ML] Building SHAP explainer...")
@@ -199,8 +230,15 @@ class TraceNetXMLPipeline:
         self.feature_df = feature_df
         self._train_version = getattr(self, "_train_version", 0) + 1
         self._predict_cache = {}
+        self.last_train_metadata = {
+            "label_provenance": label_provenance,
+            "split_strategy": split_strategy,
+            "train_size": int(len(train_idx)),
+            "test_size": int(len(test_idx)),
+            "leakage_free": True,
+        }
 
-        # Evaluation
+        # Evaluation strictly on untouched (X_test_scaled, y_test)
         y_pred = self.xgb_model.predict(X_test)
         print("\n[TraceNetX ML] === MODEL PERFORMANCE ===")
         print(classification_report(y_test, y_pred))

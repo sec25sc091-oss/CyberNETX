@@ -5,28 +5,20 @@ deployments work with zero external Redis/Neo4j dependency.
 """
 import os
 import secrets
-import threading
 import time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
-router = APIRouter(tags=["v2-assistant-security"])
+from state_store import get_state_store
 
-_STATE_LOCK = threading.Lock()
-_WATCHLIST: dict[str, dict[str, Any]] = {}
-_CLEARED: set[str] = set()
-_DISPOSITIONS: list[dict[str, Any]] = []
+router = APIRouter(tags=["v2-assistant-security"])
 
 
 def get_account_override(account_id: str) -> dict[str, Any] | None:
-    """Return live watchlist/feedback override for an account if present."""
-    with _STATE_LOCK:
-        if account_id in _CLEARED:
-            return {"cleared": True}
-        entry = _WATCHLIST.get(account_id)
-        return dict(entry) if entry else None
+    """Return live persistent watchlist/feedback override for an account if present."""
+    return get_state_store().get_account_override(account_id)
 
 
 def _expected_api_key() -> str:
@@ -41,9 +33,21 @@ def require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Ke
     return x_api_key
 
 
+def _is_authenticated_request(x_api_key: str | None) -> bool:
+    expected = _expected_api_key()
+    return bool(expected and x_api_key and secrets.compare_digest(x_api_key, expected))
+
+
 class AssistantAnalyzeRequest(BaseModel):
-    user_role: str = Field(min_length=1)
-    context_type: str = Field(min_length=1)
+    user_role: Literal["retail_customer", "merchant", "investigator", "compliance_officer"]
+    context_type: Literal[
+        "standard_transfer",
+        "first_time_account",
+        "high_value_transfer",
+        "known_trusted_recipient",
+        "suspicious_recipient",
+        "merchant_transaction",
+    ] = "standard_transfer"
     payload: dict[str, Any] = Field(default_factory=dict)
     risk_tolerance: Literal["strict", "standard", "relaxed"] = "standard"
 
@@ -79,6 +83,7 @@ def _apply_context_policy(
     ctx = context_type.strip().lower()
     applied: list[str] = []
 
+    base_score = risk_score
     if ctx == "first_time_account":
         applied.append("cold_start_safeguard")
         if len(signal_families) <= 1 and not wl_hit:
@@ -101,6 +106,8 @@ def _apply_context_policy(
             risk_score = max(0.0, risk_score * 0.55 - 8.0)
             verify_threshold += 12.0
             hold_threshold += 10.0
+            if risk_score < verify_threshold and signal_families == ["ml_behavioral_risk"]:
+                signal_families.clear()
             rationale.append("Established trusted-recipient relationship reduced baseline friction.")
     elif ctx == "suspicious_recipient":
         applied.append("suspicious_recipient_escalation")
@@ -112,16 +119,25 @@ def _apply_context_policy(
         rec_flags = set((receiver_rec or {}).get("flags") or [])
         rec_role = str((receiver_rec or {}).get("role", "") or "").lower()
         shell_indicators = {"shell", "fake_merchant", "mule", "structuring", "layering"}
-        if rec_flags & shell_indicators or "shell" in rec_role or "mule" in rec_role:
+        has_shell_corroboration = bool(
+            (rec_flags & shell_indicators)
+            or "shell" in rec_role
+            or "mule" in rec_role
+            or wl_hit
+        )
+        if has_shell_corroboration:
             applied.append("merchant_shell_entity_alert")
             signal_families.append("merchant_shell_risk")
             risk_score = min(100.0, risk_score + 12.0)
-            rationale.append("Merchant evaluation detected shell/mule structural flags.")
+            rationale.append("Merchant evaluation detected shell/mule structural flags or watchlist hit.")
         else:
-            risk_score = max(0.0, risk_score * 0.85)
-            rationale.append("Merchant super-node hub awareness applied without shell-entity indicators.")
+            applied.append("merchant_hub_false_positive_guard")
+            risk_score = min(68.0, max(0.0, risk_score * 0.70))
+            rationale.append("Legitimate merchant hub safeguard: high fan-in damped without rapid pass-through/watchlist corroboration.")
+    else:
+        applied.append("standard_baseline_evaluation")
 
-    return round(risk_score, 2), hold_threshold, verify_threshold, applied
+    return round(risk_score, 2), hold_threshold, verify_threshold, applied, round(risk_score - base_score, 2)
 
 
 def _tailor_recommended_action(decision: str, user_role: str) -> str:
@@ -171,10 +187,16 @@ def _tailor_recommended_action(decision: str, user_role: str) -> str:
 
 
 @router.post("/api/v1/assistant/analyze")
-def assistant_analyze(req: AssistantAnalyzeRequest):
-    """Context-aware dynamic fraud assistant with >=2 signal-family HOLD policy."""
+def assistant_analyze(
+    req: AssistantAnalyzeRequest,
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+):
+    """Context-aware dynamic fraud assistant with >=2 signal-family HOLD policy and server-side privilege separation."""
     t0 = time.perf_counter()
     from scoring import _load_scores, decide
+
+    store = get_state_store()
+    is_privileged = _is_authenticated_request(x_api_key) and req.user_role in {"investigator", "compliance_officer"}
 
     scores = _load_scores()
     sender_id = str(req.payload.get("sender_id", "") or "")
@@ -198,22 +220,21 @@ def assistant_analyze(req: AssistantAnalyzeRequest):
     if sender_rec and float(sender_rec.get("risk_score", 0)) >= 40 and receiver_rec and float(receiver_rec.get("risk_score", 0)) >= 40:
         signal_families.append("bilateral_account_risk")
 
-    with _STATE_LOCK:
-        wl_hit = (
-            _WATCHLIST.get(receiver_id)
-            or _WATCHLIST.get(receiver_upi)
-            or _WATCHLIST.get(str(req.payload.get("domain", "") or ""))
-            or _WATCHLIST.get(str(req.payload.get("ip", "") or ""))
-        )
+    wl_hit = (
+        store.get_watchlist(receiver_id)
+        or store.get_watchlist(receiver_upi)
+        or store.get_watchlist(str(req.payload.get("domain", "") or ""))
+        or store.get_watchlist(str(req.payload.get("ip", "") or ""))
+    )
     if wl_hit:
         signal_families.append("shieldnetx_watchlist")
         risk_score = max(risk_score, float(wl_hit.get("threat_score", 75)))
 
-    hold_threshold = 65.0 if req.risk_tolerance == "strict" else (85.0 if req.risk_tolerance == "relaxed" else 75.0)
+    hold_threshold = 60.0 if req.risk_tolerance == "strict" else (80.0 if req.risk_tolerance == "relaxed" else 70.0)
     verify_threshold = 30.0 if req.risk_tolerance == "strict" else (50.0 if req.risk_tolerance == "relaxed" else 40.0)
     rationale = list(base.get("reasons", []))
 
-    risk_score, hold_threshold, verify_threshold, context_applied = _apply_context_policy(
+    risk_score, hold_threshold, verify_threshold, context_applied, score_delta = _apply_context_policy(
         req.context_type,
         risk_score,
         amount,
@@ -228,7 +249,12 @@ def assistant_analyze(req: AssistantAnalyzeRequest):
 
     signal_families = list(dict.fromkeys(signal_families))
 
-    if risk_score >= hold_threshold and len(signal_families) >= 2:
+    # Legitimate merchant hub safeguard: never escalate to HOLD without shell/watchlist corroboration
+    if req.context_type == "merchant_transaction" and "merchant_hub_false_positive_guard" in context_applied:
+        decision = "VERIFY" if risk_score >= verify_threshold else "ALLOW"
+    elif req.context_type == "first_time_account" and len(signal_families) <= 1 and not wl_hit:
+        decision = "VERIFY" if (risk_score >= verify_threshold or len(signal_families) >= 1) else "ALLOW"
+    elif risk_score >= hold_threshold and len(signal_families) >= 2:
         decision = "HOLD"
     elif risk_score >= verify_threshold or len(signal_families) >= 1:
         decision = "VERIFY"
@@ -238,41 +264,45 @@ def assistant_analyze(req: AssistantAnalyzeRequest):
     recommended_action = _tailor_recommended_action(decision, req.user_role)
 
     if wl_hit:
-        rationale.append(f"Matched active ShieldNetX watchlist indicator ({wl_hit.get('source', 'shieldnetx')}).")
+        rationale.append("Matched active threat-intelligence watchlist indicator.")
     if not rationale:
         rationale.append("No elevated risk signals detected in active dataset or watchlist.")
 
+    decision_delta_explanation = (
+        f"Context '{req.context_type}' applied {context_applied} (score delta {score_delta:+.2f}; "
+        f"thresholds verify>={verify_threshold:.0f}, hold>={hold_threshold:.0f}) -> {decision}."
+    )
+
     latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-    return {
+    response: dict[str, Any] = {
         "decision": decision,
         "risk_score": round(risk_score, 2),
         "signal_families": signal_families,
         "context_applied": context_applied,
+        "decision_delta_explanation": decision_delta_explanation,
         "user_role": req.user_role,
         "context_type": req.context_type,
         "rationale": rationale,
         "recommended_action": recommended_action,
         "latency_ms": latency_ms,
     }
+    if is_privileged:
+        response["evidence_refs"] = [r for r in [sender_id, receiver_id] if r]
+        response["watchlist_hit_details"] = wl_hit
+    return response
 
 
 @router.post("/api/investigate")
 def investigate_seed(req: InvestigateRequest, _key: str = Depends(require_api_key)):
-    """Seed Threat-Intel payee/indicator into in-memory watchlist."""
-    entry = {
-        "source": req.source,
-        "threat_score": req.threat_score,
-        "indicator_type": req.indicator_type,
-        "indicator": req.indicator_value,
-        "domain": req.domain,
-        "ip": req.ip,
-    }
-    with _STATE_LOCK:
-        _WATCHLIST[req.indicator_value] = entry
-        if req.domain:
-            _WATCHLIST[req.domain] = entry
-        if req.ip:
-            _WATCHLIST[req.ip] = entry
+    """Seed Threat-Intel payee/indicator into persistent SQLite watchlist."""
+    get_state_store().upsert_watchlist(
+        indicator=req.indicator_value,
+        source=req.source,
+        threat_score=req.threat_score,
+        indicator_type=req.indicator_type,
+        domain=req.domain,
+        ip=req.ip,
+    )
     return {
         "status": "seeded",
         "indicator": req.indicator_value,
@@ -282,22 +312,12 @@ def investigate_seed(req: InvestigateRequest, _key: str = Depends(require_api_ke
 
 @router.post("/api/v1/feedback")
 def record_feedback(req: FeedbackRequest, _key: str = Depends(require_api_key)):
-    """Record investigator disposition and update in-memory watchlist."""
-    record = req.model_dump()
-    with _STATE_LOCK:
-        _DISPOSITIONS.append(record)
-        if req.disposition == "TRUE_FRAUD":
-            _CLEARED.discard(req.account_id)
-            _WATCHLIST[req.account_id] = {
-                "source": "investigator_feedback",
-                "threat_score": 95.0,
-                "indicator_type": "account_id",
-                "indicator": req.account_id,
-                "confirmed_fraud": True,
-            }
-        elif req.disposition == "FALSE_POSITIVE":
-            _WATCHLIST.pop(req.account_id, None)
-            _CLEARED.add(req.account_id)
+    """Record investigator disposition and update persistent SQLite watchlist."""
+    get_state_store().record_disposition(
+        case_id=req.case_id,
+        account_id=req.account_id,
+        disposition=req.disposition,
+    )
     return {
         "status": "recorded",
         "account_id": req.account_id,

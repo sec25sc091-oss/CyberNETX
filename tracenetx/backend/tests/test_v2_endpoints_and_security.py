@@ -34,7 +34,7 @@ def test_assistant_analyze_tiers_and_validation(client, monkeypatch):
     # 1. ALLOW (no elevated signals)
     r_allow = client.post("/api/v1/assistant/analyze", json={
         "user_role": "retail_customer",
-        "context_type": "payment_transfer",
+        "context_type": "standard_transfer",
         "risk_tolerance": "standard",
         "payload": {"sender_id": "NEW_CLEAN_1", "receiver_id": "NEW_CLEAN_2", "amount": 250},
     })
@@ -55,7 +55,7 @@ def test_assistant_analyze_tiers_and_validation(client, monkeypatch):
     assert r_seed.status_code == 200
     r_verify = client.post("/api/v1/assistant/analyze", json={
         "user_role": "retail_customer",
-        "context_type": "payment_transfer",
+        "context_type": "standard_transfer",
         "risk_tolerance": "standard",
         "payload": {"sender_id": "NEW_CLEAN_1", "receiver_upi": "single_signal@upi", "amount": 500},
     })
@@ -67,7 +67,7 @@ def test_assistant_analyze_tiers_and_validation(client, monkeypatch):
     # 3. HOLD (>= 2 signal families: DEALER1 has ML behavioral risk + graph flags)
     r_hold = client.post("/api/v1/assistant/analyze", json={
         "user_role": "investigator",
-        "context_type": "payment_transfer",
+        "context_type": "standard_transfer",
         "risk_tolerance": "standard",
         "payload": {"sender_id": "ACC_4521", "receiver_id": "DEALER1", "amount": 50000},
     })
@@ -79,7 +79,7 @@ def test_assistant_analyze_tiers_and_validation(client, monkeypatch):
     # 4. 422 validation error
     r_bad = client.post("/api/v1/assistant/analyze", json={
         "user_role": "",
-        "context_type": "payment_transfer",
+        "context_type": "standard_transfer",
         "risk_tolerance": "invalid_mode",
     })
     assert r_bad.status_code == 422
@@ -403,10 +403,10 @@ def test_assistant_context_and_role_awareness(client):
     # Role-specific tailoring on identical HOLD payload
     hold_payload = {"sender_id": "ACC_4521", "receiver_id": "DEALER1", "amount": 50000}
     r_retail = client.post("/api/v1/assistant/analyze", json={
-        "user_role": "retail_customer", "context_type": "payment_transfer", "payload": hold_payload,
+        "user_role": "retail_customer", "context_type": "standard_transfer", "payload": hold_payload,
     }).json()
     r_inv = client.post("/api/v1/assistant/analyze", json={
-        "user_role": "investigator", "context_type": "payment_transfer", "payload": hold_payload,
+        "user_role": "investigator", "context_type": "standard_transfer", "payload": hold_payload,
     }).json()
     r_merch = client.post("/api/v1/assistant/analyze", json={
         "user_role": "merchant", "context_type": "merchant_transaction", "payload": hold_payload,
@@ -425,7 +425,7 @@ def test_real_validation_oof_offline_bundled_benchmark(monkeypatch):
     monkeypatch.setattr(real_validation, "_cached_result", None)
     res = real_validation.run_real_validation(force_refresh=True)
     assert res["status"] == "validated"
-    assert res["dataset_provenance"] == "reproducible_bundled_benchmark"
+    assert res["dataset_provenance"] == "public_reproducible_benchmark"
     assert set(res["confusion_matrix"].keys()) == {"tn", "fp", "fn", "tp"}
     assert set(res["pr_curve"].keys()) == {"precision", "recall", "thresholds"}
     assert len(res["pr_curve"]["precision"]) > 1
@@ -465,7 +465,7 @@ def test_hold_policy_monotonicity_low_risk_two_signals(client, monkeypatch):
 
     r_low = client.post("/api/v1/assistant/analyze", json={
         "user_role": "retail_customer",
-        "context_type": "payment_transfer",
+        "context_type": "standard_transfer",
         "risk_tolerance": "standard",
         "payload": {"sender_id": "LOW_SENDER", "receiver_upi": "low22@upi", "amount": 200},
     })
@@ -483,7 +483,7 @@ def test_hold_policy_monotonicity_low_risk_two_signals(client, monkeypatch):
     )
     r_high = client.post("/api/v1/assistant/analyze", json={
         "user_role": "investigator",
-        "context_type": "payment_transfer",
+        "context_type": "standard_transfer",
         "risk_tolerance": "standard",
         "payload": {"sender_id": "LOW_SENDER", "receiver_upi": "low22@upi", "amount": 50000},
     })

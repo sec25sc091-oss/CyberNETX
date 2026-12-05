@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api", tags=["scoring"])
 
-HOLD_AT, VERIFY_AT = 75, 40
+HOLD_AT, VERIFY_AT = 70, 40
 _cache = {"key": None, "scores": {}}
 _lock = threading.Lock()
 

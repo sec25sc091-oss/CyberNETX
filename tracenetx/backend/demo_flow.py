@@ -84,7 +84,7 @@ def run_demo() -> None:
     }).json()
     r_hold = client.post("/api/v1/assistant/analyze", json={
         "user_role": "investigator",
-        "context_type": "payment_transfer",
+        "context_type": "standard_transfer",
         "payload": {"sender_id": "ACC_4521", "receiver_id": "DEALER1", "amount": 50000},
     }).json()
     print(json.dumps({

@@ -50,6 +50,7 @@ def assign_roles(df: pd.DataFrame) -> dict:
 
     roles = {}
     for a in ids:
+        di, do, f = in_deg.get(a, 0), out_deg.get(a, 0), fwd(a)
         if a in sources:
             roles[a] = "CRIMINAL"
         elif a in recruiters:
@@ -60,12 +61,16 @@ def assign_roles(df: pd.DataFrame) -> dict:
             roles[a] = "INTERMEDIARY"
         elif a in crypto:
             roles[a] = "CRYPTO"
+        elif di >= 4 and f <= 0.35:
+            roles[a] = "LEGIT_MERCHANT"
+        elif di <= 2 and do <= 2 and f < 0.70:
+            roles[a] = "NORMAL"
         else:
             roles[a] = "MULE"
     return roles
 
 
 def is_structured(roles: dict) -> bool:
-    """True only for a layered network (3+ distinct non-mule roles).
+    """True only for a layered network (3+ distinct non-mule/normal roles).
     Sparse datasets fall back to plain ML levels and risk-based layers."""
-    return len(set(roles.values()) - {"MULE"}) >= 3
+    return len(set(roles.values()) - {"MULE", "NORMAL", "LEGIT_MERCHANT"}) >= 3

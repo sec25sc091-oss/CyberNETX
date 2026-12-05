@@ -15,3 +15,5 @@ tracenetx/backend/uploaded_complaints/
 tracenetx/backend/uploaded_datasets/
 
 tracenetx/backend/benchmark_results.json
+tracenetx/backend/*.db
+*.sqlite*
