@@ -1,6 +1,6 @@
-# 3-minute demo script (PS-01)
+# 3-minute demo script (PS-FIN-03)
 
-**Before you start:** `docker start neo4j` (wait 20 s) → backend → frontend. Open `localhost:8001/health` — expect `"status":"ok"`.
+**Before you start:** Start backend (`uvicorn main:app --port 8001`) → frontend (`REACT_APP_API_URL=http://localhost:8001 PORT=3002 npm start`), or run `python demo_flow.py` offline. Open `localhost:8001/health` — expect `"status":"ok"` (or `"degraded"` with `NetworkX` fallback).
 Have a backup screen recording ready in case the venue network or laptop misbehaves.
 
 **0:00 — The problem (20 s).** "Banks catch mules with fixed thresholds. Criminals split transfers under the limit; honest traders trip the rules.

@@ -5,7 +5,7 @@ const C = {
   navy: "#0A0E1A", card: "#0D1220", border: "#1A2035", accent: "#151B2E", gold: "#C9A84C",
   text: "#E2E8F0", muted: "#64748B", dim: "#94A3B8", inn: "#00C853", out: "#FF6B00", crit: "#FF2D2D", warn: "#FFB800",
 };
-const API = `${process.env.REACT_APP_API_URL}`;
+const API = `${process.env.REACT_APP_API_URL || "http://localhost:8001"}`;
 const MONO = "'IBM Plex Mono', monospace";
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
 const fmt = (t) => String(t).slice(5, 16).replace("T", " ");

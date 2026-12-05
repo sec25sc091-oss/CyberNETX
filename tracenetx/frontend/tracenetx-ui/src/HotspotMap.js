@@ -38,7 +38,7 @@ export default function HotspotMap({ hotspots: propHotspots }) {
 
   useEffect(() => {
     if (propHotspots) return;
-    fetch(`${process.env.REACT_APP_API_URL}/geospatial/hotspots`)
+    fetch(`${process.env.REACT_APP_API_URL || "http://localhost:8001"}/geospatial/hotspots`)
       .then(r => r.json())
       .then(d => setHotspots(d.hotspots || []))
       .catch(() => {});

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { authHeaders } from "./config";
 
 const COLORS = {
   critical: "#FF2D2D",
@@ -22,7 +23,7 @@ const getRiskColor = (level) => {
   return map[level] || COLORS.textMuted;
 };
 
-const API = `${process.env.REACT_APP_API_URL}`;
+const API = `${process.env.REACT_APP_API_URL || "http://localhost:8001"}`;
 
 function Dataset({ onViewMLAnalysis, onDatasetActivated }) {
   const [datasets, setDatasets] = useState([]);
@@ -64,7 +65,7 @@ function Dataset({ onViewMLAnalysis, onDatasetActivated }) {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch(`${API}/dataset/upload`, { method: "POST", body: formData });
+      const res = await fetch(`${API}/dataset/upload`, { method: "POST", headers: authHeaders(), body: formData });
       const data = await res.json();
       if (!res.ok) {
         setError(data.detail || "Upload failed.");
@@ -85,7 +86,7 @@ function Dataset({ onViewMLAnalysis, onDatasetActivated }) {
     setError(null);
     setSummary(null);
     try {
-      const res = await fetch(`${API}/dataset/activate/${id}`, { method: "POST" });
+      const res = await fetch(`${API}/dataset/activate/${id}`, { method: "POST", headers: authHeaders() });
       const data = await res.json();
       if (!res.ok) {
         setError(data.detail || "Failed to switch dataset.");

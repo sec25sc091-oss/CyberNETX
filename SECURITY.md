@@ -10,9 +10,9 @@ CyberNetX is built with defense-in-depth across its pre-click sensor (`ShieldNet
 
 | Security Pillar | Implemented Control | Primary Files |
 | :--- | :--- | :--- |
-| **Authentication** | Constant-time `X-API-Key` verification (`secrets.compare_digest`) required on protected bridge and disposition endpoints (`POST /api/investigate`, `POST /api/v1/feedback`). | `tracenetx/backend/main.py` |
+| **Authentication** | Constant-time `X-API-Key` verification (`secrets.compare_digest`) required on protected bridge, disposition, evidence, export, SOA verdict, recent-scans, and APK analysis endpoints (`POST /api/investigate`, `POST /api/v1/feedback`, `GET /evidence/{id}`, `GET /export`, `POST /soa/verdict/{id}`). | `tracenetx/backend/main.py`, `assistant_routes.py`, `soa_api.py` |
 | **CORS Restriction** | Strict env-driven `CORS_ORIGINS` allowlist (defaulting to `http://localhost:3002` and the deployed Vercel UI). Wildcard `*` origins are prohibited. | `tracenetx/backend/main.py`, `shieldnetx/sentinel-backend/main.py` |
-| **SSRF Protection** | DNS resolution and IP pinning in the Ghost Sandbox before headless Playwright navigation, explicitly blocking loopback (`127.0.0.0/8`), RFC1918 private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), and cloud metadata endpoints (`169.254.169.254`). | `shieldnetx/sentinel-backend/sandbox.py` |
+| **SSRF Protection** | Pre-navigation DNS resolution in the Ghost Sandbox (`sandbox.py`) and malware sandbox (`malware-sandbox/backend/main.py`) with `follow_redirects=False` per-hop validation, blocking loopback (`127.0.0.0/8`), RFC1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), RFC 6598 CGNAT (`100.64.0.0/10`), cloud metadata (`169.254.169.254`), private IPv6, and unresolvable hostnames (fail-closed). | `shieldnetx/sentinel-backend/sandbox.py`, `shieldnetx/malware-sandbox/backend/main.py` |
 | **Input Validation** | Strict Pydantic v2 request schemas enforcing positive transaction amounts, valid string bounds, and enumerated dispositions; rejects malformed payloads with `422 Unprocessable Entity`. | `tracenetx/backend/main.py`, `tracenetx/backend/scoring.py` |
 | **Injection Prevention** | Parameterized Cypher queries for Neo4j and strict node/edge key typing in the `NetworkX` fallback—zero raw string interpolation of user inputs into database queries. | `tracenetx/backend/graph.py`, `tracenetx/backend/graph_intelligence.py` |
 | **Security Headers** | FastAPI middleware injects `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin` on all HTTP responses. | `tracenetx/backend/main.py`, `shieldnetx/sentinel-backend/main.py` |
@@ -38,6 +38,7 @@ CyberNetX is built with defense-in-depth across its pre-click sensor (`ShieldNet
 * **DPDP Act 2023 (Data Minimization & Consent):** `ShieldNetX` inspects URLs only—never reading chat messages, contacts, OTPs, or PINs. Guardian alerts are strictly opt-in.
 * **RBI Fraud Risk Management & FIU-IND Governance:** Payee flags are treated as investigative leads rather than autonomous account freezes; human investigators approve enforcement actions; every risk decision logs exact TreeSHAP attributions and model versions.
 * **CERT-In Auditability:** Immutable decision, feature, and investigator disposition logs support post-incident reconstruction.
+* **External Service Disclosures:** When `VIRUSTOTAL_API_KEY` is configured, `sentinel-backend` submits scanned URLs to VirusTotal's external API. Headless browser inspection requires `playwright install chromium` locally.
 * **Scope Note:** Formal regulatory compliance certification is planned for Phase 1 bank shadow-mode pilots.
 
 ---

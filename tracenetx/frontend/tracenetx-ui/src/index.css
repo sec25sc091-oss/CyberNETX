@@ -21,3 +21,23 @@ code {
 
 .skip-link { position: absolute; left: -9999px; top: 0; z-index: 1000; background: #F59E0B; color: #0B1220; padding: 8px 16px; font-weight: 700; }
 .skip-link:focus { left: 8px; top: 8px; }
+
+@media (max-width: 768px) {
+  header {
+    padding: 8px 12px !important;
+    height: auto !important;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  nav[aria-label="Primary navigation"] {
+    flex-wrap: wrap;
+    overflow-x: auto;
+    width: 100%;
+    height: auto !important;
+    padding: 4px 0;
+  }
+  nav[aria-label="Primary navigation"] button {
+    padding: 8px 10px !important;
+    font-size: 0.72em !important;
+  }
+}

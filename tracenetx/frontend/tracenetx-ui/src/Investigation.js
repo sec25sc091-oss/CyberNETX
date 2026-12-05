@@ -6,7 +6,7 @@ const COLORS = {
   gold: "#C9A84C", navy: "#0A0E1A", navyCard: "#0D1220", navyBorder: "#1A2035",
   navyAccent: "#151B2E", text: "#E2E8F0", textMuted: "#64748B", textDim: "#94A3B8",
 };
-const API = `${process.env.REACT_APP_API_URL}`;
+const API = `${process.env.REACT_APP_API_URL || "http://localhost:8001"}`;
 const MONO = "'IBM Plex Mono', monospace";
 const tierColor = (t) => ({ CRITICAL: COLORS.critical, HIGH: COLORS.high, MEDIUM: COLORS.medium }[t] || COLORS.low);
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;

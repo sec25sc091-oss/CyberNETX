@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
+import { authHeaders } from "./config";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
-const API = `${process.env.REACT_APP_API_URL}`;
+const API = `${process.env.REACT_APP_API_URL || "http://localhost:8001"}`;
 const MONO = "'IBM Plex Mono', monospace";
 const C = {
   gold: "#C9A84C", card: "#0D1220", border: "#1A2035", accent: "#151B2E",
@@ -247,7 +248,7 @@ export default function SoaRanking({ onStats }) {
   }, []);
   const setVerdict = async (id, disposition, note) => {
     try {
-      const r = await fetch(`${API}/soa/verdict/${encodeURIComponent(id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ disposition, note }) });
+      const r = await fetch(`${API}/soa/verdict/${encodeURIComponent(id)}`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ disposition, note }) });
       if (r.ok) setVerdicts((await r.json()).verdicts);
     } catch (e) { /* offline: leave as is */ }
   };

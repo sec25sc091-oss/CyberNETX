@@ -42,7 +42,7 @@ function Dashboard() {
   const [data, setData] = useState(null);
 
   useEffect(() => {
-    fetch(`${process.env.REACT_APP_API_URL}/dashboard`)
+    fetch(`${process.env.REACT_APP_API_URL || "http://localhost:8001"}/dashboard`)
       .then(r => r.json())
       .then(setData);
   }, []);

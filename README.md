@@ -1,12 +1,9 @@
 # CyberNetX (`ShieldNetX` + `TraceNetX`) — Intelligent Financial Fraud & Risk Detection Network
 
-[![CI](https://img.shields.io/badge/CI-pytest%20%2B%20ruff-brightgreen)](#8-testing--verification)
-[![Latency](https://img.shields.io/badge/Hot%20Path-%3C50ms%20p99-blue)](#3-system-architecture--service-map)
-[![Validation](https://img.shields.io/badge/BOI%20CyberShield-0.93%20AUPRC%20%7C%200.996%20ROC--AUC-success)](#7-validation-datasets--benchmarks)
+[![CI](https://github.com/learnfast12/CyberNetX_Commit/actions/workflows/ci.yml/badge.svg)](https://github.com/learnfast12/CyberNetX_Commit/actions/workflows/ci.yml)
 [![Accessibility](https://img.shields.io/badge/UI-WCAG%202.1%20AA-purple)](#9-security-privacy--accessibility)
 
 **Chosen Vertical:** FinTech & Business Innovation — *PS-FIN-03: Build an Intelligent Financial Fraud & Risk Detection Network*  
-**Team:** Team OMEGA 404 (Shravan Khanal C, Tamizharasan R, Sree Sai L)  
 **Core Loop:** **DETECT · TRACE · ACT**  
 **Live Demo UI:** [https://tracenetx-ten.vercel.app/](https://tracenetx-ten.vercel.app/)
 
@@ -284,7 +281,7 @@ pytest -v
 ruff check tracenetx/backend shieldnetx/sentinel-backend
 ```
 
-Test coverage includes **83+ backend `pytest` tests (`83%` coverage)**, **2 `shieldnetx/sentinel-backend` tests**, **2 frontend Jest/RTL + `App.a11y.test.js` suites**, **`0` `ruff` errors**, **`0` `bandit` Medium/High issues**, and clean **`CI=true npm run build`**:
+Test coverage includes **93 backend `pytest` tests**, **2 `shieldnetx/sentinel-backend` tests**, **2 frontend Jest/RTL + `App.a11y.test.js` suites**, **`0` `ruff` errors**, **`0` `bandit` Medium/High issues**, and clean **`CI=true npm run build`**:
 * **API Contracts:** `/health`, `POST /api/score` (`6.128 ms` avg / `9.182 ms` p99 at `N=200` via `benchmark.py`), `GET /alerts`, `POST /api/investigate`, `POST /api/v1/assistant/analyze`, `POST /api/v1/feedback`.
 * **Policy & Latency:** Verifies $<50\text{ ms}$ Hot-Path scoring, live `POST /api/v1/feedback` adaptation, and the $\ge 2$ signal-family corroboration rule for `HOLD` vs. `VERIFY`.
 * **Bounded Graph & Offline Fallback:** Verifies 1–4 hop temporal bounds ($\Delta t \le 60\text{ min}$, $\pm 15\%$ band, degree cap $\le 30$), FRAUDAR hub damping, and NetworkX fallback when Neo4j is stopped.
@@ -307,6 +304,23 @@ Test coverage includes **83+ backend `pytest` tests (`83%` coverage)**, **2 `shi
 2. **Human-in-the-Loop Governance:** Payee flags and `HOLD` recommendations are investigative leads, not autonomous account freezes; a human analyst approves enforcement actions.
 3. **Dataset Separation:** Real-world accuracy claims are anchored strictly to the leak-free BOI CyberShield 2026 validation; the 21-account / 42-transaction network is explicitly labeled synthetic demo data.
 4. **Regulatory Claim Boundary:** The MVP is architected to support DPDP Act 2023, RBI Fraud Risk Management, and CERT-In controls; formal compliance certification occurs during a Phase 1 bank shadow-mode pilot.
+
+### Implemented Today (v2) vs. Planned (v3) Architecture Roadmap
+* **Built & Running Today (v2):** FastAPI + SQLite (`state_store.py`) + in-memory `NetworkX` fallback monolith (`tracenetx/backend`); amount/Z-score/velocity/baseline + XGBoost/LightGBM/RandomForest/IsolationForest scoring with TreeSHAP (XGBoost); rule-based temporal analysis (`lstm_temporal.py` is rule-based, not a trained LSTM); deterministic ledger verification (`verify_evidence()`); and accessible React Investigator Workbench with Live Score/Feedback + session `Analyst Key`.
+* **External Tooling Disclosures:** ShieldNetX's Ghost Sandbox requires `playwright install chromium` for headless browser inspection; when `VIRUSTOTAL_API_KEY` is set, scanned URLs are submitted to VirusTotal's external API.
+
+| Component | Status | Notes |
+| :--- | :--- | :--- |
+| **SQLite StateStore + In-Memory Cache** | **Implemented (v2)** | Durable watchlists, dispositions, and audit logs (`state_store.py`) |
+| **NetworkX Graph Fallback & Hub Damping** | **Implemented (v2)** | Bounded 1–4 hop reverse tracing + FRAUDAR hub damping (`graph_intelligence.py`, `graph_evidence.py`) |
+| **Redis Feature Store / Kafka Streams** | **Planned (v3)** | Interface seams ready for distributed >1,000 TPS deployments |
+| **Gated Louvain / Multi-PNA GNN / YAML Rules** | **Planned (v3)** | v2 uses `graph_intelligence.py` community detection + Python policy (`evaluate_decision`) |
+| **Calibrated Meta-Ensemble in Live Scoring** | **Planned (v3)** | OOF LogisticRegression meta-blender runs in `real_validation.py`; live `/api/score` uses `ml_pipeline.py` ensemble + `scoring.py` |
+| **Neo4j-Mode Bounded Temporal Cypher** | **Planned (v3)** | Active in-memory `NetworkX` path enforces 1–4 hop, 60-min, 15% skim bounds |
+| **Playwright IP Pinning & Live SMS Dispatch** | **Planned (v3)** | `sandbox.py` enforces pre-navigation DNS/SSRF validation (CGNAT + fail-closed DNS); guardian alerts log/mock without carrier SMS |
+
+### Prior Work & Disclosure
+TraceNetX v1's initial CyberShield hackathon exploration (synthetic network simulator and initial ML prototype) was extended and re-engineered for **PS-FIN-03** with leak-free OOF validation, unified transaction-level scoring (`evaluate_decision`), durable SQLite persistence, SSRF/XSS/auth hardening across `tracenetx/` and `shieldnetx/`, deterministic evidence verification, and WCAG 2.1 AA UI improvements.
 
 ### Explicit Scope Boundaries
 * **In Scope (MVP v2):** Pre-click URL/APK interception (`ShieldNetX`), $<50\text{ ms}$ Hot-Path scoring (`POST /api/score`), context-aware assistant (`POST /api/v1/assistant/analyze`), bounded 1–4 hop temporal tracing + NetworkX fallback, Deterministic Evidence Verifier, accessible Investigator Workbench, and automated CI tests.

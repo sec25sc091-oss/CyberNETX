@@ -1,6 +1,6 @@
 import os
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pandas as pd
 
@@ -108,7 +108,7 @@ class DatasetManager:
             "id": dataset_id,
             "name": safe_name,
             "path": save_path,
-            "uploaded_at": datetime.utcnow().isoformat(),
+            "uploaded_at": datetime.now(UTC).isoformat(),
             "rows": len(df),
         }
         self._registry[dataset_id] = entry

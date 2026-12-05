@@ -12,10 +12,14 @@ import MlAnalysisTab from "./components/MlAnalysisTab";
 import IntelligenceTab from "./components/IntelligenceTab";
 import TemporalTab from "./components/TemporalTab";
 import EvidenceTab from "./components/EvidenceTab";
+import LiveScorePanel from "./LiveScorePanel";
+import { API_URL, authHeaders, getAnalystKey, setAnalystKey } from "./config";
 import { COLORS } from "./components/uiPrimitives";
 import "./App.css";
 
 function App() {
+  const [analystKey, setAnalystKeyState] = useState(() => getAnalystKey());
+  const [backendError, setBackendError] = useState("");
   const [graphData, setGraphData] = useState({ nodes: [], edges: [] });
   const [activeDatasetId, setActiveDatasetId] = useState("demo");
   const [selectedNode, setSelectedNode] = useState(null);
@@ -39,27 +43,32 @@ function App() {
 
   const fetchGraph = async (activeFilters = {}) => {
     setLoading(true);
+    setBackendError("");
     try {
       const hasFilter = activeFilters.ip || activeFilters.phone || activeFilters.city;
-      let url = `${process.env.REACT_APP_API_URL}/graph`;
+      let url = `${API_URL}/graph`;
       const params = new URLSearchParams();
       if (activeFilters.case_id) params.append("case_id", activeFilters.case_id);
       if (hasFilter) {
         if (activeFilters.ip) params.append("ip", activeFilters.ip);
         if (activeFilters.phone) params.append("phone", activeFilters.phone);
         if (activeFilters.city) params.append("city", activeFilters.city);
-        url = `${process.env.REACT_APP_API_URL}/filter`;
+        url = `${API_URL}/filter`;
       }
       const query = params.toString();
       const res = await fetch(query ? url + "?" + query : url);
+      if (!res.ok) throw new Error(`Backend returned HTTP ${res.status}`);
       const data = await res.json();
       setGraphData({ nodes: data.nodes || [], edges: data.edges || [] });
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      console.error(e);
+      setBackendError(`Backend unreachable at ${API_URL}. Start TraceNetX backend on port 8001 and retry.`);
+    }
     setLoading(false);
   };
 
   const fetchAccount = async (id) => {
-    const res = await fetch(`${process.env.REACT_APP_API_URL}/account/` + id);
+    const res = await fetch(`${API_URL}/account/` + id);
     const data = await res.json();
     setSelectedNode(data);
   };
@@ -67,7 +76,7 @@ function App() {
   const fetchML = async () => {
     setMlLoading(true);
     try {
-      const res = await fetch(`${process.env.REACT_APP_API_URL}/ml/analyze`);
+      const res = await fetch(`${API_URL}/ml/analyze`);
       const data = await res.json();
       setMlData(data);
     } catch (e) { console.error(e); }
@@ -77,7 +86,7 @@ function App() {
   const fetchIntelligence = async () => {
     setIntelLoading(true);
     try {
-      const res = await fetch(`${process.env.REACT_APP_API_URL}/intelligence/full`);
+      const res = await fetch(`${API_URL}/intelligence/full`);
       const data = await res.json();
       setIntelData(data);
     } catch (e) { console.error(e); }
@@ -87,7 +96,7 @@ function App() {
   const fetchEvidence = async (accountId) => {
     setEvidenceLoading(true);
     try {
-      const res = await fetch(`${process.env.REACT_APP_API_URL}/evidence/` + accountId);
+      const res = await fetch(`${API_URL}/evidence/` + accountId, { headers: authHeaders() });
       const data = await res.json();
       setEvidenceData(data);
     } catch (e) { console.error(e); }
@@ -97,7 +106,7 @@ function App() {
   const fetchTemporal = async () => {
     setTemporalLoading(true);
     try {
-      const res = await fetch(`${process.env.REACT_APP_API_URL}/temporal/analyze`);
+      const res = await fetch(`${API_URL}/temporal/analyze`);
       const data = await res.json();
       setTemporalData(data);
     } catch (e) { console.error(e); }
@@ -107,7 +116,7 @@ function App() {
   const fetchValidation = async () => {
     setValidationLoading(true);
     try {
-      const res = await fetch(`${process.env.REACT_APP_API_URL}/ml/real-data-validation`);
+      const res = await fetch(`${API_URL}/ml/real-data-validation`);
       const data = await res.json();
       setValidationData(data);
     } catch (e) { console.error(e); }
@@ -123,7 +132,7 @@ function App() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const res = await fetch(`${process.env.REACT_APP_API_URL}/export`);
+      const res = await fetch(`${API_URL}/export`, { headers: authHeaders() });
       if (!res.ok) throw new Error(`Export failed: ${res.status}`);
       const csv = await res.text();
       const blob = new Blob([csv], { type: "text/csv" });
@@ -155,7 +164,7 @@ function App() {
     setValidationData(null);
     setGraphData({ nodes: [], edges: [] });
     try {
-      const res = await fetch(`${process.env.REACT_APP_API_URL}/dataset/list`);
+      const res = await fetch(`${API_URL}/dataset/list`);
       const data = await res.json();
       setActiveDatasetId(data.active || "demo");
     } catch (e) { console.error(e); }
@@ -203,20 +212,35 @@ function App() {
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <label htmlFor="analyst-key-input" className="sr-only">Analyst Key</label>
+          <input
+            id="analyst-key-input"
+            type="password"
+            aria-label="Analyst Key (X-API-Key)"
+            placeholder="Analyst Key (session)"
+            value={analystKey}
+            onChange={(e) => { setAnalystKeyState(e.target.value); setAnalystKey(e.target.value); }}
+            style={{
+              background: "#0F172A", border: `1px solid ${COLORS.navyBorder}`, color: COLORS.text,
+              padding: "4px 8px", borderRadius: "4px", fontSize: "0.72em", width: "150px",
+              fontFamily: "'IBM Plex Mono', monospace",
+            }}
+          />
           <span style={{
             background: "transparent", border: `1px solid ${COLORS.navyBorder}`,
-            color: COLORS.textMuted, padding: "4px 12px", borderRadius: "4px",
+            color: COLORS.textMuted, padding: "4px 10px", borderRadius: "4px",
             fontSize: "0.68em", fontFamily: "'IBM Plex Mono', monospace", letterSpacing: "1px"
-          }}>{process.env.REACT_APP_EVENT_BADGE || "CYBER 2026"}</span>
-          <span style={{
-            background: "transparent", border: "1px solid #FF2D2D",
-            color: "#FF2D2D", padding: "4px 12px", borderRadius: "4px",
-            fontSize: "0.68em", fontFamily: "'IBM Plex Mono', monospace", letterSpacing: "1px", fontWeight: "700"
-          }}>OMEGA 404</span>
+          }}>PS-FIN-03</span>
         </div>
       </header>
 
       {/* STATS + NAV BAR */}
+      {backendError && (
+        <div role="alert" style={{ background: "#7F1D1D", color: "#FEE2E2", padding: "8px 24px", fontSize: "0.8em", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span>{backendError}</span>
+          <button type="button" onClick={() => fetchGraph(filters)} style={{ background: "#EF4444", color: "#FFF", border: "none", borderRadius: "4px", padding: "4px 10px", cursor: "pointer" }}>Retry</button>
+        </div>
+      )}
       <div style={{
         background: "#0A0E1A",
         borderBottom: `1px solid ${COLORS.navyBorder}`,
@@ -252,6 +276,7 @@ function App() {
         <nav aria-label="Primary navigation" style={{ display: "flex", alignItems: "center", gap: "2px", marginLeft: "auto", height: "100%" }}>
           {[
             ["map", "🕸 Spider Map"],
+            ["score", "⚡ Live Score"],
             ["ml", "🤖 ML Analysis"],
             ["intelligence", "🧠 Intelligence"],
             ["temporal", "⏱ Temporal"],
@@ -542,6 +567,12 @@ function App() {
           />
         )}
 
+        {activeTab === "score" && (
+          <div style={{ flex: 1, overflowY: "auto" }}>
+            <LiveScorePanel analystKey={analystKey} onOpenEvidence={(id) => { fetchEvidence(id); setActiveTab("evidence"); }} />
+          </div>
+        )}
+
         {activeTab === "investigation" && <Investigation refreshKey={dataVersion} onOpenEvidence={(id) => { fetchEvidence(id); setActiveTab("evidence"); }} />}
         {activeTab === "soa" && <div style={{ flex: 1, overflowY: "auto" }}><SoaRanking onStats={setSoaStats} /></div>}
         {activeTab === "dataset" && <Dataset onViewMLAnalysis={() => handleTabSwitch("ml")} onDatasetActivated={handleDatasetActivated} />}
@@ -564,7 +595,7 @@ function App() {
         color: COLORS.textMuted,
         fontFamily: "'IBM Plex Mono', monospace",
       }}>
-        <span>TraceNetX v2.0 · Team OMEGA 404 · Human-in-the-Loop Financial Fraud Intelligence</span>
+        <span>TraceNetX v2.0 · Human-in-the-Loop Financial Fraud Intelligence</span>
         <span>WCAG 2.1 AA · DPDP Act 2023 &amp; RBI Governance Aligned</span>
       </footer>
     </div>

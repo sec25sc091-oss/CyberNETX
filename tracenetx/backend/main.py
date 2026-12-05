@@ -3,11 +3,14 @@ import os
 import time
 import uuid
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 
-load_dotenv()
+_BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(_BACKEND_DIR, ".env"))
+load_dotenv(os.path.join(os.path.dirname(os.path.dirname(_BACKEND_DIR)), ".env"))
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -30,10 +33,26 @@ from risk import calculate_risk
 from scam_detection import router as scam_router
 from timeline import router as timeline_router
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    try:
+        init_db()
+        NEO4J_STATE.update(up=True, error=None)
+    except Exception as e:      # noqa: BLE001
+        NEO4J_STATE.update(up=False, error=type(e).__name__)
+        logger.warning("Neo4j unavailable (%s). Using in-memory fallback.", type(e).__name__)
+    df = dataset_manager.get_active_df()
+    ml_pipeline.train(df)
+    logger.info("TraceNetX v2.0 Online (%s)", "neo4j" if NEO4J_STATE["up"] else "degraded: no Neo4j")
+    yield
+
+
 app = FastAPI(
     title="TraceNetX v2.0",
-    description="Mule Account Intelligence & Criminal Network Disruption System | Team OMEGA 404",
-    version="2.0.0"
+    description="Intelligent Financial Fraud & Risk Detection Network",
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -208,19 +227,7 @@ def activate_dataset(dataset_id: str, _key: str = Depends(require_api_key)):
 NEO4J_STATE = {"up": False, "error": None}
 
 
-@app.on_event("startup")
-def startup():
-    # Neo4j powers the graph views, but ML / complaints / timeline / priority leads run on pandas alone,
-    # so a missing database must degrade the app, not kill it.
-    try:
-        init_db()
-        NEO4J_STATE.update(up=True, error=None)
-    except Exception as e:      # noqa: BLE001
-        NEO4J_STATE.update(up=False, error=type(e).__name__)
-        logger.warning("Neo4j unavailable (%s). Using in-memory fallback.", type(e).__name__)
-    df = dataset_manager.get_active_df()
-    ml_pipeline.train(df)
-    logger.info("TraceNetX v2.0 Online (%s)", "neo4j" if NEO4J_STATE["up"] else "degraded: no Neo4j")
+# Lifespan initialized above; NEO4J_STATE tracks live Neo4j connectivity.
 
 
 def _neo4j_down(request, exc):
@@ -262,9 +269,7 @@ def ready():
 def root():
     return {
         "system": "TraceNetX v2.0",
-        "team": "OMEGA 404",
-        "college": "Sri Sairam Engineering College, Chennai",
-        "hackathon": "CyberShield Hackathon 2026 — Bank of India",
+        "title": "Intelligent Financial Fraud & Risk Detection Network",
         "status": "ONLINE",
         "layers": ["DETECT", "INVESTIGATE", "ACT"],
         "endpoints": [
